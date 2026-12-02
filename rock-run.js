@@ -33,6 +33,9 @@
   let evolveTarget = 0;
   let evolveCued = false;
   let flyLeft = 0;
+  // Road (in world units) a correct answer still owes the runner: whatever
+  // was left before the rock plus the speed bonus, paid out after the strike.
+  let owed = 0;
   let hitStop = 0;
   let moveTime = 0;
   let struck = true;
@@ -52,6 +55,9 @@
   // form's type: a long-range "far" move on the distant rock, or a dash-in back
   // flip "close" strike (Pikachu's line: Thunder and Iron Tail).
   const SPECIAL_WITHIN = 1500;
+  // A correct answer always covers the whole road to the rock, so answering
+  // early never loses meters, and earns 1m per 0.1s left before this mark.
+  const BONUS_WITHIN = 4000;
   const STRIKE_AT = { smash: 0, far: 150, close: 470 };
   const TAIL_DASH_MS = 280;
   // type: [far move, how it reaches the rock (sky / beam / rise), close move, colour]
@@ -358,6 +364,7 @@
     current = queue.splice(index, 1)[0];
     lastItem = `${current.mode}:${current.key}`;
     remaining = seconds * 1000;
+    owed = 0;
     state.questionAt[current.mode] = Date.now();
     setPhase("running");
     showPanel("question");
@@ -422,12 +429,14 @@
         const step = Math.max(0, rockZ - FLY_END) * Math.min(1, delta / flyLeft);
         flyLeft -= delta;
         rockZ -= step;
+        owed = Math.max(0, owed - step);
         advance(step);
       } else if (move === "close" && !struck) {
         // Dash right up to the rock before the flip.
         const left = Math.max(1, TAIL_DASH_MS - moveTime + delta);
         const step = Math.max(0, rockZ - (view.hitZ + .15)) * Math.min(1, delta / left);
         rockZ -= step;
+        owed = Math.max(0, owed - step);
         advance(step);
       } else if (!struck) {
         // The far move is on its way to the rock.
@@ -435,9 +444,12 @@
         // Freeze the road for an instant on impact so the smash lands hard.
         hitStop -= delta;
       } else {
-        // Then burst through the rubble, easing back to running speed.
+        // Then burst through the rubble, easing back to running speed, and
+        // dash through the skipped road and speed bonus before the next rock.
         const boost = 1 + 2.5 * Math.max(0, feedbackTime - 300) / 800;
-        advance(runSpeed() * boost * delta / 1000);
+        const pay = owed * Math.min(1, delta / Math.max(1, feedbackTime));
+        owed -= pay;
+        advance(runSpeed() * boost * delta / 1000 + pay);
       }
       $("distance").textContent = Math.floor(distance);
       renderWorld();
@@ -783,10 +795,12 @@
       // Use the weakness gauge switches/cap, including the dojo's double coins.
       registerCorrect("weakness");
       if (coinEnabled("weakness")) registerCoinProgress();
+      const bonus = Math.round(Math.max(0, BONUS_WITHIN - took) / 100);
+      owed = Math.max(0, rockZ - view.hitZ) + bonus / 5;
       feedbackTime = move === "close" ? 1400 : 1100;
       stage.style.setProperty("--move-color", moves()[3]);
       stage.dataset.metal = moves()[2] === "アイアンテール" ? "1" : "";
-      $("feedback").textContent = `${current.label} = ${current.answer}　せいかい！`;
+      $("feedback").textContent = `${current.label} = ${current.answer}　せいかい！${bonus ? `　はやい ボーナス +${bonus}m` : ""}`;
       $("feedback").classList.add("is-good");
       if (flying) {
         flyLeft = FLY_MS;
