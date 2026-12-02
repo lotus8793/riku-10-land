@@ -20,7 +20,7 @@ body[data-active-mode="cardbattle"] .mode-tab { flex: 0 0 auto; min-height: 44px
 .battle-modes { display: flex; gap: 4px; background: #e7eddf; border: 1px solid #dbe2d4; border-radius: 11px; padding: 3px; }
 .battle-modes button { min-height: 42px; padding: 8px 17px; background: transparent; border-radius: 8px; color: #748269; font-size: 12px; font-weight: 900; cursor: pointer; }
 .battle-modes button[aria-pressed="true"] { color: #fff8dc; background: #365d56; box-shadow: 0 2px 5px #213a3020; }
-.battle-round { font-size: 11px; font-weight: 800; color: #7c8a76; white-space: nowrap; }
+.battle-round { margin-left: auto; font-size: 11px; font-weight: 800; color: #7c8a76; white-space: nowrap; }
 .battle-arena { position: relative; isolation: isolate; overflow: hidden; border-radius: 22px 22px 0 0; padding: 13px 22px 12px; background: radial-gradient(ellipse at 50% 40%, #52756b 0%, #34594f 75%); border: 4px solid #f1e8c9; color: #fff9dd; }
 .battle-arena::before { content: ""; position: absolute; inset: 7px; border: 1px solid #dddebc38; border-radius: 12px; z-index: -1; }
 .battle-arena-top { display: flex; justify-content: space-between; font-size: 9px; letter-spacing: .13em; font-weight: 800; color: #d0dcc2; }
@@ -42,7 +42,10 @@ body[data-active-mode="cardbattle"] .mode-tab { flex: 0 0 auto; min-height: 44px
 .battle-card-art img { position: relative; width: 100%; height: 100%; object-fit: contain; filter: drop-shadow(0 4px 1px #3f513133); }
 .battle-damage { position: absolute; inset: 5px; z-index: 1; display: flex; flex-wrap: wrap; align-content: flex-end; justify-content: center; gap: 2px; pointer-events: none; }
 .battle-dmg { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff1d2; background: radial-gradient(circle at 35% 30%, #ff9f72, #d4442c 72%); color: #fff; font-size: 9px; font-weight: 900; box-shadow: 0 2px 3px #3a120a66; transform: rotate(var(--r)); animation: battle-dmg-drop .35s var(--delay) both; }
-.battle-dmg.is-second { background: radial-gradient(circle at 35% 30%, #ffcf7a, #d97a28 72%); }
+.battle-dmg[data-value="50"] { width: 31px; height: 31px; font-size: 11px; background: radial-gradient(circle at 35% 30%, #ffd77a, #d98a1f 72%); }
+.battle-dmg[data-value="100"] { width: 38px; height: 38px; font-size: 12px; background: radial-gradient(circle at 35% 30%, #d6a2ff, #7b3fc4 72%); }
+.battle-damage { align-items: flex-end; }
+.battle-dmg-plus { align-self: center; color: #fff; font-size: 13px; font-weight: 900; text-shadow: 0 1px 2px #3a120a; animation: battle-dmg-drop .35s var(--delay) both; --r: 0deg; }
 @keyframes battle-dmg-drop { 0% { opacity: 0; transform: translateY(-34px) scale(1.6) rotate(var(--r)); } 70% { opacity: 1; transform: translateY(2px) scale(.94) rotate(var(--r)); } 100% { opacity: 1; transform: rotate(var(--r)); } }
 .battle-card-move { margin-top: 8px; min-height: 37px; display: grid; gap: 2px; align-content: center; }
 .battle-card-move > span { font-size: 8px; font-weight: 800; color: #7b7856; }
@@ -117,6 +120,8 @@ body[data-active-mode="cardbattle"] .mode-tab { flex: 0 0 auto; min-height: 44px
   .battle-card-hp b { font-size: 16px; }
   .battle-card-art { height: 100px; }
   .battle-dmg { width: 20px; height: 20px; border-width: 1.5px; font-size: 8px; }
+  .battle-dmg[data-value="50"] { width: 26px; height: 26px; font-size: 9px; }
+  .battle-dmg[data-value="100"] { width: 31px; height: 31px; font-size: 10px; }
   .battle-card-move > strong { font-size: 15px; }
   .battle-hp-label > strong { font-size: 12px; }
   .battle-card-move > span { font-size: 7px; }
@@ -158,6 +163,8 @@ body[data-active-mode="cardbattle"] .mode-tab { flex: 0 0 auto; min-height: 44px
   .battle-arena { padding-top: 10px; padding-bottom: 8px; }
   .battle-card-art { height: 82px; }
   .battle-dmg { width: 21px; height: 21px; font-size: 8px; }
+  .battle-dmg[data-value="50"] { width: 27px; height: 27px; font-size: 10px; }
+  .battle-dmg[data-value="100"] { width: 32px; height: 32px; font-size: 10px; }
   .battle-card-pair { margin-top: 6px; }
   .battle-arena-message { margin-top: 8px; }
   .battle-console { padding-top: 13px; padding-bottom: 13px; }

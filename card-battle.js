@@ -18,7 +18,9 @@
     rock: "いわおとし", ghost: "シャドーボール", dragon: "りゅうのいぶき",
     dark: "あくのはどう", steel: "アイアンヘッド", fairy: "ムーンフォース"
   };
-  let kind = "minus";
+  // Only subtraction for now: on real cards, adding to HP is only healing.
+  // The addition paths stay so a healing mode can bring them back.
+  const kind = "minus";
   let moveName = "10まんボルト";
   let deck = [];
   let index = 0;
@@ -47,22 +49,53 @@
     img.src = POKEMON.some((p) => p.id === species.id) ? `battle-art/${species.id}.png` : stickerImageUrl(species.id);
   }
 
-  // Damage counters (ダメカン) are 10-damage tokens dropped onto the
-  // opponent's card, so 60 damage is six tokens on the art.
-  function placeCounters(q, { delay = 0, firstWave = null } = {}) {
+  // Damage counters (ダメカン) come in 100, 50 and 10, so 60 damage is a
+  // 50 and a 10 dropped onto the opponent's card.
+  const COUNTER_VALUES = [100, 50, 10];
+  function counterSet(amount) {
+    return COUNTER_VALUES.flatMap((value) => {
+      const n = Math.floor(amount / value);
+      amount -= n * value;
+      return Array(n).fill(value);
+    });
+  }
+
+  // "50と10", "10が4こ", "50と10が4こ", "10が1こ"
+  function describeCounters(amount) {
+    const set = counterSet(amount);
+    if (set.length === 1) return `${set[0]}が1こ`;
+    return COUNTER_VALUES.filter((v) => set.includes(v)).map((v) => {
+      const n = set.filter((x) => x === v).length;
+      return n > 1 ? `${v}が${n}こ` : `${v}`;
+    }).join("と");
+  }
+
+  // Each attack is its own wave; a second attack lands after a short pause.
+  function placeCounters(waves, delay = 0) {
     const damage = $("damage");
     damage.replaceChildren();
-    const count = q.damage / 10;
-    for (let i = 0; i < count; i += 1) {
-      const counter = document.createElement("span");
-      counter.className = "battle-dmg";
-      counter.textContent = "10";
-      if (firstWave !== null && i >= firstWave) counter.classList.add("is-second");
-      counter.style.setProperty("--r", `${(i * 37 % 25) - 12}deg`);
-      counter.style.setProperty("--delay", `${delay + i * 90 + (firstWave !== null && i >= firstWave ? 250 : 0)}ms`);
-      damage.append(counter);
-    }
-    damage.setAttribute("aria-label", count ? `ダメカン ${count}こ（${q.damage}ダメージ）` : "ダメカン なし");
+    let i = 0;
+    waves.forEach((amount, wave) => {
+      if (wave) {
+        const plus = document.createElement("span");
+        plus.className = "battle-dmg-plus";
+        plus.textContent = "＋";
+        plus.style.setProperty("--delay", `${delay + i * 90 + 150}ms`);
+        damage.append(plus);
+      }
+      counterSet(amount).forEach((value) => {
+        const counter = document.createElement("span");
+        counter.className = "battle-dmg";
+        counter.dataset.value = value;
+        counter.textContent = value;
+        counter.style.setProperty("--r", `${(i * 37 % 25) - 12}deg`);
+        counter.style.setProperty("--delay", `${delay + i * 120 + wave * 250}ms`);
+        damage.append(counter);
+        i += 1;
+      });
+    });
+    const total = waves.reduce((sum, amount) => sum + amount, 0);
+    damage.setAttribute("aria-label", total ? `ダメカン ${waves.map(describeCounters).join("、さらに ")}（${total}ダメージ）` : "ダメカン なし");
   }
 
   function renderDots() {
@@ -118,16 +151,14 @@
     $("hp-track").setAttribute("aria-valuenow", q.hp);
     $("hp-fill").style.width = "100%";
     $("hp-fill").classList.remove("is-low");
-    // Subtraction shows the hit that already landed; addition drops the
-    // counters only after answering so they never count out the answer.
-    if (q.kind === "minus") placeCounters(q, { delay: 550 });
-    else placeCounters({ damage: 0 });
+    // Counters land only after answering, so they never show the answer.
+    placeCounters([]);
     $("move-name").textContent = moveName;
     $("move-value").textContent = q.kind === "simple" ? `${q.a} ＋ ${q.b}` : `${q.damage} ダメージ`;
     $("hp-caption").textContent = `こうげきまえのHP ${q.hp}`;
     $("hp-result").textContent = "のこりHP ？";
     const player = $("player-name").textContent;
-    $("arena-message").textContent = q.kind === "simple" ? `${player}の ${moveName}！` : `${player}の ${moveName}！ ダメカン ${q.damage / 10}こ（${q.damage}ダメージ）！`;
+    $("arena-message").textContent = q.kind === "simple" ? `${player}の ${moveName}！` : `${player}の ${moveName}！ ${q.damage}ダメージ！`;
     $("task-label").textContent = q.kind === "simple" ? "ワザの ダメージを あわせよう" : "こうげきの あとのHPを えらぼう";
     $("prompt").textContent = q.kind === "simple"
       ? `${q.a}ダメージ！ さらに ${q.b}ダメージ！`
@@ -201,8 +232,10 @@
     $("hp-fill").classList.toggle("is-low", hp / q.hp <= .3);
     $("hp-caption").textContent = `こうげきまえのHP ${q.hp}`;
     $("hp-result").textContent = `のこりHP ${hp}`;
-    if (q.kind === "simple") placeCounters(q, { delay: 100, firstWave: q.a / 10 });
-    const tokens = `ダメカン ${q.damage / 10}こで ${q.damage}ダメージ`;
+    placeCounters(q.kind === "simple" ? [q.a, q.b] : [q.damage], 100);
+    const tokens = q.kind === "simple"
+      ? `ダメカン ${describeCounters(q.a)}、さらに ${describeCounters(q.b)}。あわせて ${q.damage}ダメージ`
+      : `ダメカン ${describeCounters(q.damage)}で ${q.damage}ダメージ`;
     $("arena-message").textContent = right ? `せいかい！ ${tokens}、のこりHPは ${hp}！` : `${tokens}。これが こうげきの あとのHPだよ。`;
     $("score").textContent = `せいかい ${correct}`;
     showExplanation(q);
@@ -233,13 +266,6 @@
   });
   $("restart").addEventListener("click", () => start());
   $("review").addEventListener("click", () => start([...missed]));
-  document.querySelectorAll("[data-battle-kind]").forEach((button) => {
-    button.addEventListener("click", () => {
-      kind = button.dataset.battleKind;
-      document.querySelectorAll("[data-battle-kind]").forEach((b) => b.setAttribute("aria-pressed", b === button ? "true" : "false"));
-      start();
-    });
-  });
   window.cardBattle = { enter, leave: () => { phase = "idle"; } };
   function openLinkedMode() {
     if (location.hash === "#cardbattle") switchMode("cardbattle");
