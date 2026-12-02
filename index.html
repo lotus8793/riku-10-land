@@ -12,6 +12,7 @@
     <link rel="icon" type="image/png" href="icon-192.png">
     <link rel="stylesheet" href="styles.css?v=85">
     <link rel="stylesheet" href="rock-run.css?v=6">
+    <link rel="stylesheet" href="card-battle.css?v=4">
   </head>
   <body>
     <main class="app-shell">
@@ -54,6 +55,7 @@
         <button class="mode-tab" type="button" data-mode="dojo">ふくしゅうジム</button>
         <button class="mode-tab" type="button" data-mode="weakness">にがて道場</button>
         <button class="mode-tab rockrun-tab" type="button" data-mode="rockrun">いわくだきラン</button>
+        <button class="mode-tab" type="button" data-mode="cardbattle">カードバトル</button>
         <button class="mode-tab" type="button" data-mode="gametime">ショップ</button>
         <button class="mode-tab" type="button" data-mode="dex">ずかん</button>
         <button class="mode-tab" type="button" data-mode="calendar">カレンダー</button>
@@ -673,6 +675,68 @@
         <p class="run-footer">パートナーと いっしょに！ にがて道場と おなじ問題・ごほうびで あそべるよ。</p>
       </section>
 
+      <section class="card-battle is-hidden" id="cardbattle-mode" aria-labelledby="battle-title">
+        <header class="battle-heading">
+          <div><p class="battle-eyebrow">10の まとまりで、バトルの じゅんび！</p><h2 id="battle-title">ポケモンカードバトル</h2></div>
+          <span class="battle-practice-badge">れんしゅう</span>
+        </header>
+        <div class="battle-toolbar">
+          <div class="battle-modes" role="group" aria-label="れんしゅうする計算">
+            <button type="button" data-battle-kind="minus" aria-pressed="true">− ひきざん</button>
+            <button type="button" data-battle-kind="simple" aria-pressed="false">＋ たしざん</button>
+            <button type="button" data-battle-kind="mixed" aria-pressed="false">まぜて</button>
+          </div>
+          <span class="battle-round" id="battle-round">1 / 5 もん</span>
+        </div>
+        <div class="battle-layout">
+          <div class="battle-arena" id="battle-arena" data-phase="question">
+            <div class="battle-arena-top"><span>バトルフィールド</span><span id="battle-score">せいかい 0</span></div>
+            <div class="battle-mat-ball" aria-hidden="true"></div>
+            <div class="battle-card-pair">
+              <div class="battle-side"><span class="battle-side-label">きみの ポケモン</span>
+                <article class="battle-pokemon-card battle-player-card" id="battle-player-card" aria-label="自分の練習カード">
+                  <div class="battle-card-top"><span class="battle-card-tag">たね</span><strong id="battle-player-name">ピカチュウ</strong><span class="battle-card-hp">HP <b>100</b></span></div>
+                  <div class="battle-card-art"><img id="battle-player-image" src="battle-art/25.png" alt="ピカチュウ" width="180" height="180"></div>
+                  <div class="battle-card-move"><span class="battle-move-name" id="battle-move-name">10まんボルト</span><strong id="battle-move-value">60 ダメージ</strong></div>
+                  <p class="battle-card-foot">れんしゅうカード</p>
+                </article>
+              </div>
+              <div class="battle-vs" aria-hidden="true">VS<span>✦</span></div>
+              <div class="battle-side"><span class="battle-side-label">あいての ポケモン</span>
+                <article class="battle-pokemon-card battle-opponent-card" id="battle-opponent-card" aria-label="相手の練習カード">
+                  <div class="battle-card-top"><span class="battle-card-tag">たね</span><strong id="battle-opponent-name">ゼニガメ</strong><span class="battle-card-hp">HP <b id="battle-hp">100</b></span></div>
+                  <div class="battle-card-art"><img id="battle-opponent-image" src="battle-art/7.png" alt="ゼニガメ" width="180" height="180"><div class="battle-damage" id="battle-damage" role="img" aria-label="ダメカン なし"></div></div>
+                  <div class="battle-hp-track" role="progressbar" aria-label="相手の残りHP" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="battle-hp-track"><span id="battle-hp-fill"></span></div>
+                  <div class="battle-card-move battle-hp-label"><span id="battle-hp-caption">こうげきまえのHP 100</span><strong id="battle-hp-result">のこりHP ？</strong></div>
+                  <p class="battle-card-foot">れんしゅうカード</p>
+                </article>
+              </div>
+            </div>
+            <p class="battle-arena-message" id="battle-arena-message">けいさんで ワザを つかおう！</p>
+            <div class="battle-round-dots" id="battle-round-dots" aria-label="5問の結果"></div>
+          </div>
+          <div class="battle-console">
+            <div id="battle-question">
+              <span class="battle-task-label" id="battle-task-label">こうげきの あとのHPを えらぼう</span>
+              <p class="battle-prompt" id="battle-prompt"></p>
+              <p class="battle-equation" id="battle-equation"></p>
+              <div class="battle-answers" id="battle-answers" aria-label="こたえをえらぼう"></div>
+              <p class="battle-feedback" id="battle-feedback" role="status" aria-live="polite">こたえの カードを えらんでね。</p>
+              <div class="battle-explanation is-hidden" id="battle-explanation"><div class="battle-counter-row" id="battle-counters" aria-label="10ずつのまとまり"></div><p id="battle-explanation-text"></p></div>
+              <button type="button" class="battle-next is-hidden" id="battle-next">つぎの バトルへ →</button>
+            </div>
+            <div class="battle-result is-hidden" id="battle-result">
+              <span class="battle-task-label">れんしゅう おつかれさま！</span><h3 id="battle-result-title">バトルれんしゅう かんりょう！</h3>
+              <div class="battle-result-score"><strong id="battle-result-score">5</strong><span id="battle-result-total">/ 5 もん せいかい</span></div>
+              <p id="battle-result-note"></p>
+              <button type="button" class="battle-next is-hidden" id="battle-review">まちがえた問題を もういちど →</button>
+              <button type="button" class="battle-next" id="battle-restart">もういちど れんしゅう →</button>
+            </div>
+          </div>
+        </div>
+        <p class="battle-footer">HPも ダメージも 10ずつ。じかんを きにせず かんがえよう！</p>
+      </section>
+
       <section class="records-panel is-hidden" id="settings-mode" aria-label="設定（保護者向け）">
         <div class="question-card parent-lock-card" id="parent-lock-card">
           <div class="prompt-row">
@@ -878,8 +942,10 @@
 
     <script src="visual-model.js?v=2"></script>
     <script src="visual-gym.js?v=5"></script>
-    <script src="app.js?v=96"></script>
+    <script src="app.js?v=97"></script>
     <script src="rock-run-data.js?v=1"></script>
     <script src="rock-run.js?v=5"></script>
+    <script src="card-battle-model.js?v=1"></script>
+    <script src="card-battle.js?v=4"></script>
   </body>
 </html>

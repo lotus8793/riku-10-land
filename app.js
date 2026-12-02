@@ -4795,6 +4795,7 @@ function submitParentLockEntry() {
 function switchMode(mode) {
   if (mode === "dojo" && !reviewGymUnlocked()) return;
   window.rockRun?.leave();
+  window.cardBattle?.leave();
   if (mode !== "settings") lockParentSettings();
   clearNextQuestion();
   stopChallengeTimer();
@@ -4820,6 +4821,7 @@ function switchMode(mode) {
   qs("#dojo-mode").classList.toggle("is-hidden", mode !== "dojo");
   qs("#weakness-mode").classList.toggle("is-hidden", mode !== "weakness");
   qs("#rockrun-mode").classList.toggle("is-hidden", mode !== "rockrun");
+  qs("#cardbattle-mode").classList.toggle("is-hidden", mode !== "cardbattle");
   qs("#settings-mode").classList.toggle("is-hidden", mode !== "settings");
   qs("#calendar-mode").classList.toggle("is-hidden", mode !== "calendar");
 
@@ -4831,6 +4833,7 @@ function switchMode(mode) {
   if (mode === "dojo") renderReviewGym();
   if (mode === "weakness") renderEndlessDojo();
   if (mode === "rockrun") window.rockRun?.enter();
+  if (mode === "cardbattle") window.cardBattle?.enter();
   if (mode === "settings") showParentLockGate();
   if (mode === "calendar") {
     calendarOffset = 0;
