@@ -9,7 +9,8 @@ const MODES = ["pair", "tenplus", "flash", "simple", "mogi", "bridge", "minus", 
 // にがて道場は計算問題の強化用。数の見方・操作練習のカテゴリは対象外にする。
 const WEAKNESS_SOURCE_MODES = ["simple", "bridge", "minus", "ice", "multiply"];
 // ふくしゅうジムは「その日の間違いを全部やる」モードなので、固定問数ミッションには含めない
-const MISSION_MODES = [...MODES, "weakness"];
+// カードバトルは初期値0（必須にしない）。設定タブで問題数を入れるとミッションに入る
+const MISSION_MODES = [...MODES, "weakness", "cardbattle"];
 // どのタブがポケモンゲット／コインゲージに進むかは、設定タブでタブごとに切り替えられる
 // （初期値は GAUGE_MODE_DEFAULTS）。ミッションの必要問題数も同様（MISSION_CAP_DEFAULTS）
 const GAUGE_MODE_DEFAULTS = ["simple", "bridge", "minus", "ice"];
@@ -72,7 +73,8 @@ const MISSION_CAP_DEFAULTS = {
   ice: 5,
   visual: 10,
   multiply: 20,
-  weakness: 0
+  weakness: 0,
+  cardbattle: 0
 };
 
 function defaultGaugeMap() {
@@ -151,7 +153,7 @@ function loadSettings() {
 
   // 新形式
   if (parsed.missionCaps && typeof parsed.missionCaps === "object") {
-    [...MODES, "weakness"].forEach((mode) => {
+    MISSION_MODES.forEach((mode) => {
       const value = Number(parsed.missionCaps[mode]);
       if (Number.isFinite(value) && value >= 0 && value <= 999) merged.missionCaps[mode] = Math.round(value);
     });
@@ -1383,7 +1385,8 @@ function renderMissionCaps() {
     if (!el) return;
     const cap = missionCap(mode);
     if (cap <= 0) {
-      el.textContent = "きょうは おやすみ";
+      // カードバトルはミッション外がふつうなので、何も出さない
+      el.textContent = mode === "cardbattle" ? "" : "きょうは おやすみ";
       return;
     }
     const left = Math.max(0, cap - (state.daily[`${mode}Used`] || 0));
@@ -1662,6 +1665,7 @@ MODE_LABELS.bridge = "炎のダンジョン";
 MODE_LABELS.ice = "氷のダンジョン";
 MODE_LABELS.dojo = "ふくしゅうジム";
 MODE_LABELS.weakness = "にがて道場";
+MODE_LABELS.cardbattle = "カードバトル";
 const SETTINGS_MODES = [...MODES, "dojo", "weakness"];
 
 function formatProblemLabel(mode, key) {

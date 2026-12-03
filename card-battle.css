@@ -94,8 +94,20 @@ body[data-active-mode="cardbattle"] .mode-tab { flex: 0 0 auto; min-height: 44px
 .battle-result-score span { color: #7f8a71; font-size: 13px; font-weight: 800; }
 .battle-result p { font-size: 12px; color: #889173; line-height: 1.8; }
 .battle-footer { margin: 10px 0 0; text-align: center; color: #8c977f; font-size: 10px; line-height: 1.7; }
-.battle-arena[data-phase="question"] .battle-player-card { animation: battle-attack .6s both; }
-.battle-arena[data-phase="question"] .battle-opponent-card { animation: battle-hit .6s .2s both; }
+.battle-arena[data-phase="correct"] .battle-player-card { animation: battle-attack .6s both; }
+.battle-arena[data-phase="correct"] .battle-opponent-card { animation: battle-hit .6s .36s both; }
+.battle-fx { position: absolute; inset: 0; z-index: 1; overflow: hidden; pointer-events: none; }
+.battle-fx-flash { position: absolute; inset: -20%; background: radial-gradient(circle, #fff 0%, var(--fx) 35%, transparent 70%); animation: battle-fx-flash .6s .36s both; }
+.battle-fx-ring { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px; border: 4px solid var(--fx); border-radius: 50%; box-shadow: 0 0 8px var(--fx); animation: battle-fx-ring .6s both; }
+.battle-fx-spark { position: absolute; left: calc(50% - 2px); top: calc(50% - 9px); width: 4px; height: 18px; border-radius: 2px; background: #fff; box-shadow: 0 0 6px var(--fx), 0 0 2px var(--fx); transform: rotate(var(--a)); animation: battle-fx-spark .5s .4s both; }
+.battle-fx-word { position: absolute; left: 50%; top: 8px; white-space: nowrap; font-size: 17px; font-weight: 900; color: #fff; -webkit-text-stroke: 1px #3b2a12; paint-order: stroke fill; text-shadow: 0 0 8px var(--fx), 0 2px 0 #3b2a1266; animation: battle-fx-word 1.1s .15s both; }
+.battle-cap { margin-left: auto; font-size: 11px; font-weight: 900; color: #a2793b; white-space: nowrap; }
+.battle-cap:empty { display: none; }
+.battle-cap + .battle-round { margin-left: 0; }
+@keyframes battle-fx-flash { 0% { opacity: 0; transform: scale(.3); } 30% { opacity: .95; transform: scale(1.1); } 100% { opacity: 0; transform: scale(1.4); } }
+@keyframes battle-fx-ring { 0% { opacity: 1; transform: scale(.2); } 100% { opacity: 0; transform: scale(3.4); } }
+@keyframes battle-fx-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateY(0); } 100% { opacity: 0; transform: rotate(var(--a)) translateY(-70px) scaleY(.4); } }
+@keyframes battle-fx-word { 0% { opacity: 0; transform: translateX(-50%) scale(.4); } 20% { opacity: 1; transform: translateX(-50%) scale(1.15); } 35%, 80% { opacity: 1; transform: translateX(-50%) scale(1); } 100% { opacity: 0; transform: translateX(-50%) translateY(-6px); } }
 @keyframes battle-attack { 0%, 100% { transform: rotate(-3deg); } 35% { transform: translate(17px, -5px) rotate(3deg); } }
 @keyframes battle-hit { 0%, 100% { transform: rotate(3deg); } 30%, 70% { transform: translate(5px, 0) rotate(7deg); } 50% { transform: translate(-5px, 0) rotate(-2deg); } }
 @media (hover: hover) and (pointer: fine) {
@@ -120,6 +132,8 @@ body[data-active-mode="cardbattle"] .mode-tab { flex: 0 0 auto; min-height: 44px
   .battle-card-hp b { font-size: 16px; }
   .battle-card-art { height: 100px; }
   .battle-dmg { width: 20px; height: 20px; border-width: 1.5px; font-size: 8px; }
+  .battle-fx-word { font-size: 13px; }
+  .battle-cap { font-size: 10px; }
   .battle-dmg[data-value="50"] { width: 26px; height: 26px; font-size: 9px; }
   .battle-dmg[data-value="100"] { width: 31px; height: 31px; font-size: 10px; }
   .battle-card-move > strong { font-size: 15px; }

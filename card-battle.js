@@ -10,6 +10,23 @@
     { id: 1, name: "フシギダネ", color: "#7aab70", tint: "#e1efbe" },
     { id: 133, name: "イーブイ", color: "#ba9c72", tint: "#eee0bf" }
   ];
+  // Card frame colours by type: [accent, tint].
+  const TYPE_COLORS = {
+    electric: ["#e7b941", "#fff1a5"], fire: ["#db9160", "#ffe0b5"], water: ["#64a6cc", "#d4edf3"],
+    grass: ["#7aab70", "#e1efbe"], normal: ["#ba9c72", "#eee0bf"], psychic: ["#c87aa8", "#f6dcea"],
+    ice: ["#7cc4cf", "#e0f5f6"], fighting: ["#c0765a", "#f3d9cc"], flying: ["#8fa7d6", "#e3eaf8"],
+    poison: ["#9a72b4", "#eadcf2"], ground: ["#c4a05a", "#f2e4c0"], bug: ["#9cb04a", "#ebf0c8"],
+    rock: ["#a89668", "#ece4cc"], ghost: ["#7a6fa8", "#dfdaf0"], dragon: ["#6f7fc8", "#dde2f6"],
+    dark: ["#7a6a5e", "#e2dad3"], steel: ["#8fa3ad", "#e3eaee"], fairy: ["#de92b4", "#fbe2ee"]
+  };
+  // Bright colours for the attack effect by the partner's type.
+  const FX_COLORS = {
+    electric: "#ffe14d", fire: "#ff7a3d", water: "#4fb6ff", grass: "#5fd35a", normal: "#ffd9a0",
+    psychic: "#ff7ac8", ice: "#8ff0ff", fighting: "#ff8a5c", flying: "#a9c4ff", poison: "#c77dff",
+    ground: "#e8b75a", bug: "#b8dc3c", rock: "#d9c080", ghost: "#a58cff", dragon: "#8a9cff",
+    dark: "#b08a78", steel: "#cfe0ea", fairy: "#ffa8d4"
+  };
+  const HIT_AT = 420;
   const TYPE_MOVES = {
     electric: "10まんボルト", fire: "かえんほうしゃ", water: "みずでっぽう",
     grass: "はっぱカッター", normal: "たいあたり", psychic: "サイコキネシス",
@@ -29,11 +46,38 @@
   let results = [];
   let phase = "idle";
   let lastOpponent = null;
+  let upcoming = null;
+  let playerId = 25;
+  let hitTimer = null;
   let progress = {};
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
     if (saved && typeof saved === "object" && !Array.isArray(saved)) progress = saved;
   } catch {}
+
+  function typeOf(id) {
+    return typeof RUN_FORMS !== "undefined" ? RUN_FORMS[id]?.[3] : null;
+  }
+
+  function cardSpecies(id) {
+    const bundled = POKEMON.find((p) => p.id === id);
+    if (bundled) return bundled;
+    const [color, tint] = TYPE_COLORS[typeOf(id)] || [];
+    return { id, name: STICKERS.find((s) => s.id === id)?.name || "ポケモン", color, tint };
+  }
+
+  function cardImage(id) {
+    return POKEMON.some((p) => p.id === id) ? `battle-art/${id}.png` : stickerImageUrl(id);
+  }
+
+  // Any Pokémon from the zukan can be the opponent. Offline, stick to the
+  // bundled five so the card never shows a missing picture.
+  function pickOpponent() {
+    const pool = (navigator.onLine ? STICKERS : POKEMON).filter((p) => p.id !== lastOpponent && p.id !== playerId);
+    const id = pool[Math.floor(Math.random() * pool.length)].id;
+    new Image().src = cardImage(id);
+    return id;
+  }
 
   function pokemonCard(side, species) {
     const card = $(`${side}-card`);
@@ -46,7 +90,7 @@
       img.onerror = null;
       img.src = "icon-192.png";
     };
-    img.src = POKEMON.some((p) => p.id === species.id) ? `battle-art/${species.id}.png` : stickerImageUrl(species.id);
+    img.src = cardImage(species.id);
   }
 
   // Damage counters (ダメカン) come in 100, 50 and 10, so 60 damage is a
@@ -98,6 +142,33 @@
     damage.setAttribute("aria-label", total ? `ダメカン ${waves.map(describeCounters).join("、さらに ")}（${total}ダメージ）` : "ダメカン なし");
   }
 
+  // The partner lunges, the move bursts on the opponent's picture in the
+  // partner's type colour, and the damage counters land on the hit.
+  function attackEffect() {
+    const fx = $("fx");
+    fx.replaceChildren();
+    fx.style.setProperty("--fx", FX_COLORS[typeOf(playerId)] || "#ffe14d");
+    const flash = document.createElement("i");
+    flash.className = "battle-fx-flash";
+    fx.append(flash);
+    for (let i = 0; i < 2; i += 1) {
+      const ring = document.createElement("i");
+      ring.className = "battle-fx-ring";
+      ring.style.animationDelay = `${HIT_AT - 60 + i * 140}ms`;
+      fx.append(ring);
+    }
+    for (let i = 0; i < 10; i += 1) {
+      const spark = document.createElement("i");
+      spark.className = "battle-fx-spark";
+      spark.style.setProperty("--a", `${i * 36 + 18}deg`);
+      fx.append(spark);
+    }
+    const word = document.createElement("span");
+    word.className = "battle-fx-word";
+    word.textContent = `${moveName}！`;
+    fx.append(word);
+  }
+
   function renderDots() {
     $("round-dots").replaceChildren();
     deck.forEach((_, i) => {
@@ -114,9 +185,10 @@
   function enter() {
     const selected = STICKERS.find((s) => s.id === state.partner);
     const owned = selected && ((state.caught[selected.id]?.n || 0) + (state.caught[selected.id]?.s || 0) > 0);
-    pokemonCard("player", owned ? { ...selected, ...POKEMON.find((p) => p.id === selected.id) } : POKEMON[0]);
-    const playerId = owned ? selected.id : 25;
-    const type = typeof RUN_FORMS !== "undefined" ? RUN_FORMS[playerId]?.[3] : null;
+    playerId = owned ? selected.id : 25;
+    pokemonCard("player", cardSpecies(playerId));
+    const type = typeOf(playerId);
+    upcoming = pickOpponent();
     moveName = TYPE_MOVES[type] || (playerId === 25 ? "10まんボルト" : "たいあたり");
     const tab = qs('[data-mode="cardbattle"]');
     const tabs = tab.parentElement;
@@ -139,10 +211,10 @@
     if (state.activeMode !== "cardbattle") return;
     phase = "question";
     const q = deck[index];
-    const candidates = POKEMON.filter((p) => p.id !== lastOpponent && p.name !== $("player-name").textContent);
-    const opponent = candidates[Math.floor(Math.random() * candidates.length)];
-    lastOpponent = opponent.id;
-    pokemonCard("opponent", opponent);
+    lastOpponent = upcoming ?? pickOpponent();
+    pokemonCard("opponent", cardSpecies(lastOpponent));
+    // Pick and preload the next opponent while this question is on screen.
+    upcoming = pickOpponent();
     $("arena").dataset.phase = "question";
     $("round").textContent = `${index + 1} / ${deck.length} もん`;
     $("score").textContent = `せいかい ${correct}`;
@@ -151,6 +223,8 @@
     $("hp-track").setAttribute("aria-valuenow", q.hp);
     $("hp-fill").style.width = "100%";
     $("hp-fill").classList.remove("is-low");
+    clearTimeout(hitTimer);
+    $("fx").replaceChildren();
     // Counters land only after answering, so they never show the answer.
     placeCounters([]);
     $("move-name").textContent = moveName;
@@ -216,6 +290,10 @@
     progress[q.key] = stat;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
     $("arena").dataset.phase = right ? "correct" : "explain";
+    if (right) {
+      attackEffect();
+      registerMissionProgress("cardbattle");
+    }
     $("answers").querySelectorAll("button").forEach((button) => {
       button.disabled = true;
       button.classList.toggle("is-correct", Number(button.dataset.value) === q.answer);
@@ -226,13 +304,18 @@
     $("feedback").textContent = right ? "せいかい！ 10の まとまりで できたね！" : `おしい！ こたえは ${q.answer}。10ずつで みてみよう。`;
     $("feedback").classList.add(right ? "is-good" : "is-miss");
     const hp = Math.max(0, q.hp - q.damage);
-    $("hp").textContent = hp;
-    $("hp-track").setAttribute("aria-valuenow", hp);
-    $("hp-fill").style.width = `${hp / q.hp * 100}%`;
-    $("hp-fill").classList.toggle("is-low", hp / q.hp <= .3);
+    // A correct answer lands as the attack; a miss just shows the result.
+    const hitAt = right ? HIT_AT : 100;
+    placeCounters(q.kind === "simple" ? [q.a, q.b] : [q.damage], hitAt);
+    clearTimeout(hitTimer);
+    hitTimer = setTimeout(() => {
+      $("hp").textContent = hp;
+      $("hp-track").setAttribute("aria-valuenow", hp);
+      $("hp-fill").style.width = `${hp / q.hp * 100}%`;
+      $("hp-fill").classList.toggle("is-low", hp / q.hp <= .3);
+    }, hitAt);
     $("hp-caption").textContent = `こうげきまえのHP ${q.hp}`;
     $("hp-result").textContent = `のこりHP ${hp}`;
-    placeCounters(q.kind === "simple" ? [q.a, q.b] : [q.damage], 100);
     const tokens = q.kind === "simple"
       ? `ダメカン ${describeCounters(q.a)}、さらに ${describeCounters(q.b)}。あわせて ${q.damage}ダメージ`
       : `ダメカン ${describeCounters(q.damage)}で ${q.damage}ダメージ`;

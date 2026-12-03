@@ -355,6 +355,11 @@ button {
   background: #7c3aed;
 }
 
+.mission-seg.seg-cardbattle,
+.legend-dot.seg-cardbattle {
+  background: #c9a13b;
+}
+
 .mission-legend {
   grid-column: 1 / -1;
   display: flex;

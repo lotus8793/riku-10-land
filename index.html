@@ -10,9 +10,9 @@
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="apple-touch-icon" href="apple-touch-icon.png">
     <link rel="icon" type="image/png" href="icon-192.png">
-    <link rel="stylesheet" href="styles.css?v=85">
+    <link rel="stylesheet" href="styles.css?v=86">
     <link rel="stylesheet" href="rock-run.css?v=6">
-    <link rel="stylesheet" href="card-battle.css?v=6">
+    <link rel="stylesheet" href="card-battle.css?v=7">
   </head>
   <body>
     <main class="app-shell">
@@ -87,6 +87,7 @@
           <div class="mission-seg seg-visual" id="mission-seg-visual"></div>
           <div class="mission-seg seg-multiply" id="mission-seg-multiply"></div>
           <div class="mission-seg seg-weakness" id="mission-seg-weakness"></div>
+          <div class="mission-seg seg-cardbattle" id="mission-seg-cardbattle"></div>
         </div>
         <span class="mission-text" id="mission-text">あと60もん</span>
         <span class="mission-legend" id="mission-legend"></span>
@@ -681,7 +682,7 @@
           <span class="battle-practice-badge">れんしゅう</span>
         </header>
         <div class="battle-toolbar">
-          <span class="battle-round" id="battle-round">1 / 5 もん</span>
+          <span class="battle-cap" id="cardbattle-cap"></span><span class="battle-round" id="battle-round">1 / 5 もん</span>
         </div>
         <div class="battle-layout">
           <div class="battle-arena" id="battle-arena" data-phase="question">
@@ -700,7 +701,7 @@
               <div class="battle-side"><span class="battle-side-label">あいての ポケモン</span>
                 <article class="battle-pokemon-card battle-opponent-card" id="battle-opponent-card" aria-label="相手の練習カード">
                   <div class="battle-card-top"><span class="battle-card-tag">たね</span><strong id="battle-opponent-name">ゼニガメ</strong><span class="battle-card-hp">HP <b id="battle-hp">100</b></span></div>
-                  <div class="battle-card-art"><img id="battle-opponent-image" src="battle-art/7.png" alt="ゼニガメ" width="180" height="180"><div class="battle-damage" id="battle-damage" role="img" aria-label="ダメカン なし"></div></div>
+                  <div class="battle-card-art"><img id="battle-opponent-image" src="battle-art/7.png" alt="ゼニガメ" width="180" height="180"><div class="battle-fx" id="battle-fx" aria-hidden="true"></div><div class="battle-damage" id="battle-damage" role="img" aria-label="ダメカン なし"></div></div>
                   <div class="battle-hp-track" role="progressbar" aria-label="相手の残りHP" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" id="battle-hp-track"><span id="battle-hp-fill"></span></div>
                   <div class="battle-card-move battle-hp-label"><span id="battle-hp-caption">こうげきまえのHP 100</span><strong id="battle-hp-result">のこりHP ？</strong></div>
                   <p class="battle-card-foot">れんしゅうカード</p>
@@ -839,6 +840,7 @@
             <label>かけざんジムA <input type="number" id="set-cap-visual" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
             <label>かけざんジムB <input type="number" id="set-cap-multiply" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
             <label>にがて道場 <input type="number" id="set-cap-weakness" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
+            <label>カードバトル <input type="number" id="set-cap-cardbattle" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
           </div>
           <p class="settings-note settings-note-total" id="mission-cap-total"></p>
           <h3 class="stats-heading">いわくだきラン</h3>
@@ -937,10 +939,10 @@
 
     <script src="visual-model.js?v=2"></script>
     <script src="visual-gym.js?v=5"></script>
-    <script src="app.js?v=97"></script>
+    <script src="app.js?v=98"></script>
     <script src="rock-run-data.js?v=1"></script>
     <script src="rock-run.js?v=5"></script>
     <script src="card-battle-model.js?v=1"></script>
-    <script src="card-battle.js?v=6"></script>
+    <script src="card-battle.js?v=8"></script>
   </body>
 </html>
