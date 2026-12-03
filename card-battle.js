@@ -66,7 +66,8 @@
     return { id, name: STICKERS.find((s) => s.id === id)?.name || "ポケモン", color, tint };
   }
 
-  function cardImage(id) {
+  function cardImage(id, shiny = false) {
+    if (shiny) return stickerImageUrl(id, true);
     return POKEMON.some((p) => p.id === id) ? `battle-art/${id}.png` : stickerImageUrl(id);
   }
 
@@ -79,7 +80,7 @@
     return id;
   }
 
-  function pokemonCard(side, species) {
+  function pokemonCard(side, species, shiny = false) {
     const card = $(`${side}-card`);
     card.style.setProperty("--card-accent", species.color || "#c5a950");
     card.style.setProperty("--card-tint", species.tint || "#f1e7c1");
@@ -90,7 +91,17 @@
       img.onerror = null;
       img.src = "icon-192.png";
     };
-    img.src = cardImage(species.id);
+    img.src = cardImage(species.id, shiny);
+  }
+
+  // The left card is always the partner chosen in the zukan (shiny if that
+  // one was caught shiny); Pikachu until a partner is chosen.
+  function setupPlayer() {
+    const caught = state.caught[state.partner];
+    const owned = STICKERS.some((s) => s.id === state.partner) && (caught?.n || 0) + (caught?.s || 0) > 0;
+    playerId = owned ? state.partner : 25;
+    pokemonCard("player", cardSpecies(playerId), owned && (caught.s || 0) > 0);
+    moveName = TYPE_MOVES[typeOf(playerId)] || (playerId === 25 ? "10まんボルト" : "たいあたり");
   }
 
   // Damage counters (ダメカン) come in 100, 50 and 10, so 60 damage is a
@@ -142,31 +153,64 @@
     damage.setAttribute("aria-label", total ? `ダメカン ${waves.map(describeCounters).join("、さらに ")}（${total}ダメージ）` : "ダメカン なし");
   }
 
-  // The partner lunges, the move bursts on the opponent's picture in the
-  // partner's type colour, and the damage counters land on the hit.
-  function attackEffect() {
-    const fx = $("fx");
-    fx.replaceChildren();
-    fx.style.setProperty("--fx", FX_COLORS[typeOf(playerId)] || "#ffe14d");
-    const flash = document.createElement("i");
-    flash.className = "battle-fx-flash";
-    fx.append(flash);
-    for (let i = 0; i < 2; i += 1) {
-      const ring = document.createElement("i");
-      ring.className = "battle-fx-ring";
-      ring.style.animationDelay = `${HIT_AT - 60 + i * 140}ms`;
-      fx.append(ring);
+  // The partner lunges, the move name flashes across the field, the move
+  // flies to the opponent (a bolt from the sky for electric types) and the
+  // hit fills the field with light, rings and sparks as the counters land.
+  function attackEffect(damage) {
+    const color = FX_COLORS[typeOf(playerId)] || "#ffe14d";
+    const arena = $("arena");
+    const layer = $("arena-fx");
+    const art = $("fx");
+    [layer, art].forEach((el) => {
+      el.replaceChildren();
+      el.style.setProperty("--fx", color);
+    });
+    const box = arena.getBoundingClientRect();
+    const from = $("player-card").getBoundingClientRect();
+    const to = $("opponent-image").parentElement.getBoundingClientRect();
+    const x0 = from.left + from.width / 2 - box.left;
+    const y0 = from.top + from.height * .42 - box.top;
+    const x1 = to.left + to.width / 2 - box.left;
+    const y1 = to.top + to.height / 2 - box.top;
+    const add = (parent, className, style = {}, text = "") => {
+      const el = document.createElement(className === "bfx-bolt" ? "div" : "i");
+      el.className = className;
+      Object.entries(style).forEach(([key, value]) => el.style.setProperty(key, value));
+      if (text) el.textContent = text;
+      parent.append(el);
+      return el;
+    };
+    add(layer, "bfx-banner", {}, `${moveName}！`);
+    if (typeOf(playerId) === "electric") {
+      // Two jagged bolts drop onto the opponent just before the hit.
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("class", "bfx-bolts");
+      svg.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
+      [0, 1].forEach((n) => {
+        let x = x1 + (n ? 26 : -14);
+        let points = `${x},-10`;
+        const steps = 7;
+        for (let i = 1; i <= steps; i += 1) {
+          x = i === steps ? x1 : x1 + (Math.random() - .5) * 46;
+          points += ` ${x},${-10 + (y1 + 10) * i / steps}`;
+        }
+        const line = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+        line.setAttribute("points", points);
+        line.setAttribute("class", n ? "bfx-bolt-thin" : "bfx-bolt-main");
+        svg.append(line);
+      });
+      layer.append(svg);
+    } else {
+      add(layer, "bfx-orb", { "--x0": `${x0}px`, "--y0": `${y0}px`, "--dx": `${x1 - x0}px`, "--dy": `${y1 - y0}px` });
     }
-    for (let i = 0; i < 10; i += 1) {
-      const spark = document.createElement("i");
-      spark.className = "battle-fx-spark";
-      spark.style.setProperty("--a", `${i * 36 + 18}deg`);
-      fx.append(spark);
+    add(layer, "bfx-flash");
+    add(layer, "bfx-star", { "--x": `${x1}px`, "--y": `${y1}px` });
+    for (let i = 0; i < 3; i += 1) add(layer, "bfx-ring", { "--x": `${x1}px`, "--y": `${y1}px`, "--d": `${HIT_AT + i * 120}ms` });
+    for (let i = 0; i < 18; i += 1) {
+      add(layer, "bfx-spark", { "--x": `${x1}px`, "--y": `${y1}px`, "--a": `${i * 20 + Math.random() * 10}deg`, "--len": `${90 + Math.random() * 70}px` });
     }
-    const word = document.createElement("span");
-    word.className = "battle-fx-word";
-    word.textContent = `${moveName}！`;
-    fx.append(word);
+    add(layer, "bfx-number", { "--x": `${x1}px`, "--y": `${y1}px` }, `−${damage}`);
+    add(art, "battle-fx-flash");
   }
 
   function renderDots() {
@@ -183,13 +227,8 @@
   }
 
   function enter() {
-    const selected = STICKERS.find((s) => s.id === state.partner);
-    const owned = selected && ((state.caught[selected.id]?.n || 0) + (state.caught[selected.id]?.s || 0) > 0);
-    playerId = owned ? selected.id : 25;
-    pokemonCard("player", cardSpecies(playerId));
-    const type = typeOf(playerId);
+    setupPlayer();
     upcoming = pickOpponent();
-    moveName = TYPE_MOVES[type] || (playerId === 25 ? "10まんボルト" : "たいあたり");
     const tab = qs('[data-mode="cardbattle"]');
     const tabs = tab.parentElement;
     tabs.scrollLeft = tab.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - tab.clientWidth) / 2;
@@ -225,6 +264,8 @@
     $("hp-fill").classList.remove("is-low");
     clearTimeout(hitTimer);
     $("fx").replaceChildren();
+    $("arena-fx").replaceChildren();
+    setupPlayer();
     // Counters land only after answering, so they never show the answer.
     placeCounters([]);
     $("move-name").textContent = moveName;
@@ -291,7 +332,9 @@
     localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
     $("arena").dataset.phase = right ? "correct" : "explain";
     if (right) {
-      attackEffect();
+      attackEffect(q.damage);
+      // The run's thunder strike, started in the tap so iPad allows audio.
+      window.rockRun?.sound?.("thunder", (HIT_AT - 40) / 1000);
       registerMissionProgress("cardbattle");
     }
     $("answers").querySelectorAll("button").forEach((button) => {

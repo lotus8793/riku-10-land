@@ -614,7 +614,9 @@
 
   // Rock-run sounds share one context and a compressor, so the layered smash
   // (crack, boom, rubble, chime) stays punchy without clipping on iPad speakers.
-  function sound(kind) {
+  // `delay` (seconds) schedules the sound on the audio clock, so a caller can
+  // start it inside a tap (unlocking iPad audio) and still land it later.
+  function sound(kind, delay = 0) {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) return;
     if (!audio) {
@@ -635,7 +637,7 @@
     }
     if (audio.state === "suspended") audio.resume();
     const out = audio.bus;
-    const t = audio.currentTime + .01;
+    const t = audio.currentTime + .01 + delay;
     const tone = (freq, at, length, { type = "triangle", volume = .16, to } = {}) => {
       const osc = audio.createOscillator();
       const gain = audio.createGain();
@@ -673,34 +675,45 @@
       tone(f * lift * 2, at + i * gap, .12, { type: "sine", volume: volume * .35 });
     });
     const C = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093];
-    if (kind === "start") {
-      chime(t, [659.25, 783.99, 1046.5], .08);
-    } else if (kind === "smash") {
-      // パキッ (crack) + ドンッ (boom) + ガラガラ (crumble) + カラカラ (pebbles).
+    // パキッ (crack) + ドンッ (boom) + ガラガラ (crumble), heavier with level.
+    const boom = (level) => {
       hiss(t, .07, .9, { type: "highpass", from: 2400, to: 1200 });
-      tone(170 - power * 20, t, .24 + power * .12, { type: "sine", volume: .95, to: 42 });
+      tone(170 - level * 20, t, .24 + level * .12, { type: "sine", volume: .95, to: 42 });
       tone(95, t, .1, { type: "square", volume: .18, to: 50 });
-      hiss(t + .01, .3 + power * .12, .7, { from: 3200 + power * 1800, to: 260 });
-      for (let i = 0; i < 5 + power * 4; i += 1) {
-        hiss(t + .1 + Math.random() * (.35 + power * .1), .05, .16 + Math.random() * .12, { type: "bandpass", from: 1800 + Math.random() * 3200, to: 1500, q: 6 });
+      hiss(t + .01, .3 + level * .12, .7, { from: 3200 + level * 1800, to: 260 });
+      for (let i = 0; i < 5 + level * 4; i += 1) {
+        hiss(t + .1 + Math.random() * (.35 + level * .1), .05, .16 + Math.random() * .12, { type: "bandpass", from: 1800 + Math.random() * 3200, to: 1500, q: 6 });
       }
-      if (power >= 1) {
+      if (level >= 1) {
         // ビリッ: an electric zap and a deeper second boom.
         tone(2200, t + .02, .2, { type: "sawtooth", volume: .09, to: 180 });
         tone(1600, t + .07, .14, { type: "square", volume: .06, to: 120 });
         tone(80, t + .05, .5, { type: "sine", volume: .6, to: 30 });
       }
-      if (power >= 2) {
+      if (level >= 2) {
         // ズドーン: a rumbling tail and a bright rising swell.
         hiss(t + .08, .7, .45, { from: 900, to: 80 });
         tone(300, t + .05, .45, { type: "sawtooth", volume: .06, to: 1800 });
         [1046.5, 1318.5, 1567.98, 2093].forEach((f) => tone(f * lift, t + .32, .7, { volume: .05 }));
       }
+    };
+    // ピシャーン: a sharp crack, a falling zap and a long rolling rumble.
+    const thunder = () => {
+      hiss(t, .12, 1, { type: "highpass", from: 5000, to: 2500 });
+      tone(3200, t, .3, { type: "sawtooth", volume: .12, to: 90 });
+      tone(2400, t + .05, .22, { type: "square", volume: .07, to: 150 });
+      hiss(t + .05, 1.1, .7, { from: 700, to: 50, attack: .04 });
+      tone(70, t + .02, .9, { type: "sine", volume: .8, to: 28 });
+    };
+    if (kind === "start") {
+      chime(t, [659.25, 783.99, 1046.5], .08);
+    } else if (kind === "smash") {
+      boom(power);
       chime(t + .05, C.slice(0, 3 + power), .055 - power * .008);
       if (combo > 0 && combo % 5 === 0) sound("bonus");
     } else if (kind === "far" || kind === "close") {
       // The rock still breaks with the full smash, plus the move's own sound.
-      sound("smash");
+      sound("smash", delay);
       const [, style, close] = moves();
       if (kind === "far" && style !== "sky") {
         // ズバーン: a rushing beam / eruption ending in a bright burst.
@@ -708,12 +721,7 @@
         tone(260, t, .4, { type: "sawtooth", volume: .08, to: 1300 });
         tone(90, t + .02, .7, { type: "sine", volume: .7, to: 30 });
       } else if (kind === "far") {
-        // ピシャーン: a sharp crack, a falling zap and a long rolling rumble.
-        hiss(t, .12, 1, { type: "highpass", from: 5000, to: 2500 });
-        tone(3200, t, .3, { type: "sawtooth", volume: .12, to: 90 });
-        tone(2400, t + .05, .22, { type: "square", volume: .07, to: 150 });
-        hiss(t + .05, 1.1, .7, { from: 700, to: 50, attack: .04 });
-        tone(70, t + .02, .9, { type: "sine", volume: .8, to: 28 });
+        thunder();
       } else if (close === "アイアンテール") {
         // カキーン: an inharmonic metal clang under the boom.
         [1, 2.76, 5.4, 8.93].forEach((ratio, i) => tone(620 * ratio, t, .7 - i * .12, { type: "sine", volume: .16 / (i + 1) }));
@@ -725,6 +733,10 @@
         tone(130, t, .5, { type: "sine", volume: .9, to: 32 });
         tone(70, t + .04, .4, { type: "square", volume: .12, to: 40 });
       }
+    } else if (kind === "thunder") {
+      // The run's thunder strike at full power, shared with the card battle.
+      boom(2);
+      thunder();
     } else if (kind === "charge") {
       // ピカッ: a quick rising buzz while the bolt comes down.
       tone(400, t, .14, { type: "sawtooth", volume: .07, to: 2400 });
@@ -905,5 +917,5 @@
       input.value = SETTINGS[key];
     });
   });
-  window.rockRun = { enter, leave };
+  window.rockRun = { enter, leave, sound };
 })();
