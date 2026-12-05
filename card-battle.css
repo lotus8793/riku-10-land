@@ -60,11 +60,6 @@ body[data-active-mode="cardbattle"] .mode-tab { flex: 0 0 auto; min-height: 44px
 .battle-hp-label { min-height: 24px; margin-top: 5px; }
 .battle-hp-label > strong { font-size: 14px; }
 .battle-arena-message { position: relative; min-height: 18px; margin: 13px 0 5px; text-align: center; color: #f5edbd; font-size: 11px; font-weight: 800; }
-.battle-round-dots { display: flex; justify-content: center; gap: 8px; }
-.battle-round-dot { display: grid; place-items: center; width: 20px; height: 20px; color: #bdcfb5; font-size: 9px; background: #173e3450; border: 1px solid #d1d6b84d; border-radius: 50%; }
-.battle-round-dot.is-current { border-color: #eddb92; color: #fff4be; }
-.battle-round-dot.is-correct { color: #ffdf6d; background: #c9ab5740; }
-.battle-round-dot.is-miss { color: #f3b7a0; background: #bf745230; }
 .battle-console { min-width: 0; padding: 18px 24px; background: #fffdf3; border: 1px solid #dcdac3; border-top: 0; border-radius: 0 0 22px 22px; box-shadow: 0 8px 18px #39573c0c; }
 .battle-task-label { display: block; color: #93845d; font-size: 10px; font-weight: 900; letter-spacing: .06em; }
 .battle-prompt { margin: 8px 0 0; color: #738171; font-size: 12px; font-weight: 700; line-height: 1.7; }
@@ -87,12 +82,6 @@ body[data-active-mode="cardbattle"] .mode-tab { flex: 0 0 auto; min-height: 44px
 .battle-next { display: block; width: min(100%, 360px); min-height: 45px; margin: 12px auto 0; padding: 10px 14px; border-radius: 11px; background: #3e6d5c; border-bottom: 3px solid #294f42; color: #fff7d9; font-size: 13px; font-weight: 900; cursor: pointer; }
 .battle-next:active, .battle-answer:not(:disabled):active { transform: translateY(2px); }
 .battle-answer:focus-visible, .battle-next:focus-visible, .battle-modes button:focus-visible { outline: 3px solid #dca43c; outline-offset: 3px; }
-.battle-result { text-align: center; padding: 17px 0; }
-.battle-result h3 { margin: 12px 0; font-size: 23px; color: #3c6953; }
-.battle-result-score { display: flex; align-items: baseline; justify-content: center; gap: 10px; }
-.battle-result-score strong { font-size: 65px; color: #b0934d; }
-.battle-result-score span { color: #7f8a71; font-size: 13px; font-weight: 800; }
-.battle-result p { font-size: 12px; color: #889173; line-height: 1.8; }
 .battle-footer { margin: 10px 0 0; text-align: center; color: #8c977f; font-size: 10px; line-height: 1.7; }
 .battle-arena[data-phase="correct"] .battle-player-card { animation: battle-attack .6s both; }
 .battle-arena[data-phase="correct"] .battle-opponent-card { animation: battle-hit .6s .36s both; }
@@ -161,7 +150,6 @@ body[data-active-mode="cardbattle"] .mode-tab { flex: 0 0 auto; min-height: 44px
   .battle-answers { gap: 6px; }
   .battle-answer { font-size: 21px; }
   .battle-prompt { font-size: 11px; }
-  .battle-result h3 { font-size: 20px; }
 }
 @media (min-width: 900px) and (max-height: 850px) {
   body[data-active-mode="cardbattle"] .app-shell { width: min(100%, 1080px); padding-top: 10px; }

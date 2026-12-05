@@ -51,21 +51,21 @@ test("a 60-damage attack on 90 HP asks for 30 remaining HP", () => {
   assert.equal(q.hp - q.damage, q.answer);
 });
 
-test("single-category decks contain five distinct questions", () => {
+test("single-category decks use every gym question without a five-question limit", () => {
   for (const kind of ["simple", "minus"]) {
     const deck = createDeck(kind, sums, differences);
-    assert.equal(deck.length, 5);
+    assert.equal(deck.length, 45);
     assert(deck.every((q) => q.kind === kind));
-    assert.equal(new Set(deck.map((q) => q.key)).size, 5);
+    assert.equal(new Set(deck.map((q) => q.key)).size, 45);
   }
 });
 
-test("mixed practice always alternates both categories", () => {
+test("mixed practice covers all 90 questions while alternating both categories", () => {
   for (const random of [() => 0, () => .5, () => .999]) {
-    const deck = createDeck("mixed", sums, differences, 5, random);
-    assert.equal(deck.length, 5);
+    const deck = createDeck("mixed", sums, differences, undefined, random);
+    assert.equal(deck.length, 90);
     assert.equal(new Set(deck.map((q) => q.kind)).size, 2);
     for (let i = 1; i < deck.length; i += 1) assert.notEqual(deck[i].kind, deck[i - 1].kind);
-    assert.equal(new Set(deck.map((q) => q.key)).size, 5);
+    assert.equal(new Set(deck.map((q) => q.key)).size, 90);
   }
 });

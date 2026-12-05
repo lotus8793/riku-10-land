@@ -12,7 +12,8 @@
     <link rel="icon" type="image/png" href="icon-192.png">
     <link rel="stylesheet" href="styles.css?v=86">
     <link rel="stylesheet" href="rock-run.css?v=6">
-    <link rel="stylesheet" href="card-battle.css?v=8">
+    <link rel="stylesheet" href="card-battle.css?v=9">
+    <link rel="stylesheet" href="order-gym.css?v=1">
   </head>
   <body>
     <main class="app-shell">
@@ -45,6 +46,7 @@
         <button class="mode-tab is-active" type="button" data-mode="pair">あわせて10</button>
         <button class="mode-tab" type="button" data-mode="tenplus">10+X</button>
         <button class="mode-tab" type="button" data-mode="flash">かみなりジム</button>
+        <button class="mode-tab" type="button" data-mode="order">じゅんばんジム</button>
         <button class="mode-tab" type="button" data-mode="simple">たしざんジム</button>
         <button class="mode-tab" type="button" data-mode="mogi">もぎダンジョン</button>
         <button class="mode-tab" type="button" data-mode="bridge">炎のダンジョン</button>
@@ -88,6 +90,7 @@
           <div class="mission-seg seg-multiply" id="mission-seg-multiply"></div>
           <div class="mission-seg seg-weakness" id="mission-seg-weakness"></div>
           <div class="mission-seg seg-cardbattle" id="mission-seg-cardbattle"></div>
+          <div class="mission-seg seg-order" id="mission-seg-order"></div>
         </div>
         <span class="mission-text" id="mission-text">あと60もん</span>
         <span class="mission-legend" id="mission-legend"></span>
@@ -682,7 +685,7 @@
           <span class="battle-practice-badge">れんしゅう</span>
         </header>
         <div class="battle-toolbar">
-          <span class="battle-cap" id="cardbattle-cap"></span><span class="battle-round" id="battle-round">1 / 5 もん</span>
+          <span class="battle-cap" id="cardbattle-cap"></span><span class="battle-round" id="battle-round">1もんめ</span>
         </div>
         <div class="battle-layout">
           <div class="battle-arena" id="battle-arena" data-phase="question">
@@ -710,7 +713,6 @@
               </div>
             </div>
             <p class="battle-arena-message" id="battle-arena-message">けいさんで ワザを つかおう！</p>
-            <div class="battle-round-dots" id="battle-round-dots" aria-label="5問の結果"></div>
           </div>
           <div class="battle-console">
             <div id="battle-question">
@@ -722,16 +724,29 @@
               <div class="battle-explanation is-hidden" id="battle-explanation"><div class="battle-counter-row" id="battle-counters" aria-label="10ずつのまとまり"></div><p id="battle-explanation-text"></p></div>
               <button type="button" class="battle-next is-hidden" id="battle-next">つぎの バトルへ →</button>
             </div>
-            <div class="battle-result is-hidden" id="battle-result">
-              <span class="battle-task-label">れんしゅう おつかれさま！</span><h3 id="battle-result-title">バトルれんしゅう かんりょう！</h3>
-              <div class="battle-result-score"><strong id="battle-result-score">5</strong><span id="battle-result-total">/ 5 もん せいかい</span></div>
-              <p id="battle-result-note"></p>
-              <button type="button" class="battle-next is-hidden" id="battle-review">まちがえた問題を もういちど →</button>
-              <button type="button" class="battle-next" id="battle-restart">もういちど れんしゅう →</button>
-            </div>
           </div>
         </div>
         <p class="battle-footer">HPも ダメージも 10ずつ。じかんを きにせず かんがえよう！</p>
+      </section>
+
+      <section class="order-gym is-hidden" id="order-mode" aria-labelledby="order-title">
+        <header class="order-heading"><div><p class="order-eyebrow">かずの じゅんばんを みきわめよう！</p><h2 id="order-title">じゅんばんジム</h2></div><span class="practice-cap" id="order-cap"></span></header>
+        <div class="order-board" id="order-board">
+          <div class="order-gym-sign"><span class="order-ball" aria-hidden="true"></span><span>かずならべ チャレンジ</span><span id="order-round">1もんめ</span></div>
+          <div class="order-challenge">
+          <p class="order-instruction">おだいの しるしを えらんで、かずに つけよう！</p>
+          <div class="order-targets" id="order-targets" role="group" aria-label="つけるしるしと おだい"></div>
+          <p class="order-hint" id="order-hint" role="status" aria-live="polite"></p>
+          <div class="order-numbers" id="order-numbers" aria-label="ならんだ かず"></div>
+          <p class="order-selection-note">○と×は おなじ かずにも つけられるよ。</p>
+          <button type="button" class="order-action" id="order-check" disabled>こたえあわせ</button>
+          <p class="order-feedback" id="order-feedback" role="status" aria-live="polite"></p>
+          </div>
+          <div class="order-review is-hidden" id="order-review">
+            <div class="order-explanations" id="order-explanations"></div>
+            <button type="button" class="order-action" id="order-next">つぎへ →</button>
+          </div>
+        </div>
       </section>
 
       <section class="records-panel is-hidden" id="settings-mode" aria-label="設定（保護者向け）">
@@ -827,6 +842,22 @@
               <span id="fire-direction-toggle-label">左→右固定 OFF</span>
             </button>
           </div>
+          <h3 class="stats-heading">じゅんばんジム</h3>
+          <p class="settings-note">並んだ数から、何番目に小さい／大きい数かを選びます。○と×を別々に設定できます。「ランダム」では問題ごとに変わります。</p>
+          <form id="order-settings-form" class="order-settings-form" novalidate>
+            <div class="stats-settings">
+              <label>最小の数（0〜999） <input type="number" id="set-order-min" min="0" max="999" step="1" inputmode="numeric"></label>
+              <label>最大の数（0〜999） <input type="number" id="set-order-max" min="0" max="999" step="1" inputmode="numeric"></label>
+              <label>カードの枚数（3〜10枚） <input type="number" id="set-order-count" min="3" max="10" step="1" inputmode="numeric"></label>
+              <label>つけるしるし <select id="set-order-task"><option value="both">○と×の両方</option><option value="circle">○だけ</option><option value="cross">×だけ</option></select></label>
+              <label>○：何番目 <select id="set-order-circle-rank"></select></label>
+              <label>○：どちらから <select id="set-order-circle-direction"><option value="small">小さい方から</option><option value="large">大きい方から</option><option value="random">毎回ランダム</option></select></label>
+              <label>×：何番目 <select id="set-order-cross-rank"></select></label>
+              <label>×：どちらから <select id="set-order-cross-direction"><option value="small">小さい方から</option><option value="large">大きい方から</option><option value="random">毎回ランダム</option></select></label>
+            </div>
+            <button type="submit" class="quiet-button">じゅんばんジムの設定を保存</button>
+            <p class="settings-note" id="order-settings-feedback" role="status" aria-live="polite"></p>
+          </form>
           <h3 class="stats-heading">きょうのミッション（タブごとの問題数）</h3>
           <p class="settings-note">全部のタブで指定した問題数を正解すると、ミッションクリアでポケモン1匹。<strong>0</strong>にするとそのタブは今日の必須から外れます</p>
           <div class="stats-settings" id="mission-cap-settings">
@@ -842,6 +873,7 @@
             <label>かけざんジムB <input type="number" id="set-cap-multiply" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
             <label>にがて道場 <input type="number" id="set-cap-weakness" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
             <label>カードバトル <input type="number" id="set-cap-cardbattle" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
+            <label>じゅんばんジム <input type="number" id="set-cap-order" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
           </div>
           <p class="settings-note settings-note-total" id="mission-cap-total"></p>
           <h3 class="stats-heading">いわくだきラン</h3>
@@ -940,10 +972,12 @@
 
     <script src="visual-model.js?v=2"></script>
     <script src="visual-gym.js?v=5"></script>
-    <script src="app.js?v=98"></script>
+    <script src="order-gym-model.js?v=1"></script>
+    <script src="app.js?v=99"></script>
     <script src="rock-run-data.js?v=1"></script>
     <script src="rock-run.js?v=6"></script>
-    <script src="card-battle-model.js?v=1"></script>
-    <script src="card-battle.js?v=9"></script>
+    <script src="card-battle-model.js?v=2"></script>
+    <script src="card-battle.js?v=10"></script>
+    <script src="order-gym.js?v=1"></script>
   </body>
 </html>
