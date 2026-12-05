@@ -25,7 +25,7 @@
     return result;
   }
 
-  function createDeck(kind, simplePool, minusPool, count = 5, random = Math.random) {
+  function createDeck(kind, simplePool, minusPool, count = Infinity, random = Math.random) {
     const pools = {
       simple: shuffled(simplePool.map((p) => makeQuestion("simple", p)), random),
       minus: shuffled(minusPool.map((p) => makeQuestion("minus", p)), random)

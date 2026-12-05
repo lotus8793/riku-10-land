@@ -41,9 +41,8 @@
   let moveName = "10まんボルト";
   let deck = [];
   let index = 0;
+  let answered = 0;
   let correct = 0;
-  let missed = [];
-  let results = [];
   let phase = "idle";
   let lastOpponent = null;
   let upcoming = null;
@@ -213,17 +212,13 @@
     add(art, "battle-fx-flash");
   }
 
-  function renderDots() {
-    $("round-dots").replaceChildren();
-    deck.forEach((_, i) => {
-      const dot = document.createElement("span");
-      dot.className = "battle-round-dot";
-      if (i === index && phase === "question") dot.classList.add("is-current");
-      if (results[i] !== undefined) dot.classList.add(results[i] ? "is-correct" : "is-miss");
-      dot.textContent = results[i] === undefined ? i + 1 : results[i] ? "★" : "↻";
-      dot.setAttribute("aria-label", `${i + 1}もんめ：${results[i] === undefined ? "これから" : results[i] ? "せいかい" : "もういちど"}`);
-      $("round-dots").append(dot);
-    });
+  function freshDeck(lastKey) {
+    const batch = CardBattleModel.createDeck(kind, simpleProblems, minusProblems);
+    // Shuffle again after the pool is exhausted, without repeating its last question.
+    if (batch.length > 1 && batch[0].key === lastKey) {
+      [batch[0], batch[1]] = [batch[1], batch[0]];
+    }
+    return batch;
   }
 
   function enter() {
@@ -235,14 +230,11 @@
     start();
   }
 
-  function start(review = null) {
-    deck = review || CardBattleModel.createDeck(kind, simpleProblems, minusProblems);
+  function start() {
+    deck = freshDeck();
     index = 0;
+    answered = 0;
     correct = 0;
-    missed = [];
-    results = [];
-    $("result").classList.add("is-hidden");
-    $("question").classList.remove("is-hidden");
     nextQuestion();
   }
 
@@ -255,7 +247,7 @@
     // Pick and preload the next opponent while this question is on screen.
     upcoming = pickOpponent();
     $("arena").dataset.phase = "question";
-    $("round").textContent = `${index + 1} / ${deck.length} もん`;
+    $("round").textContent = `${answered + 1}もんめ`;
     $("score").textContent = `せいかい ${correct}`;
     $("hp").textContent = q.hp;
     $("hp-track").setAttribute("aria-valuemax", q.hp);
@@ -295,7 +287,6 @@
       button.addEventListener("click", () => answer(value));
       $("answers").append(button);
     }
-    renderDots();
   }
 
   function showExplanation(q) {
@@ -321,9 +312,8 @@
     phase = "answered";
     const q = deck[index];
     const right = value === q.answer;
-    results[index] = right;
+    answered += 1;
     if (right) correct += 1;
-    else missed.push(q);
     // Tens questions have their own results; 30+40 must not become a 3+4 error.
     const previous = progress[q.key];
     const stat = { c: Math.max(0, Number(previous?.c) || 0), w: Math.max(0, Number(previous?.w) || 0) };
@@ -365,34 +355,22 @@
     $("arena-message").textContent = right ? `せいかい！ ${tokens}、のこりHPは ${hp}！` : `${tokens}。これが こうげきの あとのHPだよ。`;
     $("score").textContent = `せいかい ${correct}`;
     showExplanation(q);
-    renderDots();
-    $("next").textContent = index + 1 === deck.length ? "けっかを みる →" : "つぎの バトルへ →";
+    $("next").textContent = "つぎの バトルへ →";
     $("next").classList.remove("is-hidden");
     playTone(right ? "good" : "try");
   }
 
-  function finish() {
-    phase = "result";
-    $("question").classList.add("is-hidden");
-    $("result").classList.remove("is-hidden");
-    $("result-title").textContent = correct === deck.length ? "ぜんもん せいかい！" : "バトルれんしゅう かんりょう！";
-    $("result-score").textContent = correct;
-    $("result-total").textContent = `/ ${deck.length} もん せいかい`;
-    $("result-note").textContent = missed.length ? "まちがえた問題も、もういちど やってみよう！" : "HPも ダメージも、10の まとまりで ばっちり！";
-    $("review").classList.toggle("is-hidden", !missed.length);
-    $("round").textContent = "れんしゅう かんりょう";
-    if (correct === deck.length) burstConfetti(30);
-  }
-
   $("next").addEventListener("click", () => {
     if (phase !== "answered") return;
+    const lastKey = deck[index].key;
     index += 1;
-    if (index >= deck.length) finish();
-    else nextQuestion();
+    if (index >= deck.length) {
+      deck = freshDeck(lastKey);
+      index = 0;
+    }
+    nextQuestion();
   });
-  $("restart").addEventListener("click", () => start());
-  $("review").addEventListener("click", () => start([...missed]));
-  window.cardBattle = { enter, leave: () => { phase = "idle"; } };
+  window.cardBattle = { enter, leave: () => { phase = "idle"; clearTimeout(hitTimer); } };
   function openLinkedMode() {
     if (location.hash === "#cardbattle") switchMode("cardbattle");
   }
