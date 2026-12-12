@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="rock-run.css?v=6">
     <link rel="stylesheet" href="card-battle.css?v=9">
     <link rel="stylesheet" href="order-gym.css?v=1">
+    <link rel="stylesheet" href="sequence-gym.css?v=2">
   </head>
   <body>
     <main class="app-shell">
@@ -47,6 +48,7 @@
         <button class="mode-tab" type="button" data-mode="tenplus">10+X</button>
         <button class="mode-tab" type="button" data-mode="flash">かみなりジム</button>
         <button class="mode-tab" type="button" data-mode="order">じゅんばんジム</button>
+        <button class="mode-tab" type="button" data-mode="sequence">数列ジム</button>
         <button class="mode-tab" type="button" data-mode="simple">たしざんジム</button>
         <button class="mode-tab" type="button" data-mode="mogi">もぎダンジョン</button>
         <button class="mode-tab" type="button" data-mode="bridge">炎のダンジョン</button>
@@ -91,6 +93,7 @@
           <div class="mission-seg seg-weakness" id="mission-seg-weakness"></div>
           <div class="mission-seg seg-cardbattle" id="mission-seg-cardbattle"></div>
           <div class="mission-seg seg-order" id="mission-seg-order"></div>
+          <div class="mission-seg seg-sequence" id="mission-seg-sequence"></div>
         </div>
         <span class="mission-text" id="mission-text">あと60もん</span>
         <span class="mission-legend" id="mission-legend"></span>
@@ -760,6 +763,29 @@
         </div>
       </section>
 
+      <section class="sequence-gym is-hidden" id="sequence-mode" aria-labelledby="sequence-title">
+        <header class="sequence-heading"><div><p class="sequence-eyebrow">ならびかたの きまりを みつけよう！</p><h2 id="sequence-title">数列ジム</h2></div><span class="practice-cap" id="sequence-cap"></span></header>
+        <div class="sequence-board" id="sequence-board">
+          <div class="sequence-sign"><span class="sequence-level" id="sequence-level">レベル1</span><span class="sequence-stars" id="sequence-stars"></span><span id="sequence-round">1もんめ</span></div>
+          <div class="sequence-challenge">
+            <p class="sequence-new is-hidden" id="sequence-new">✨ あたらしい きまりの もんだい！</p>
+            <p class="sequence-instruction">すうじや かたちが、ある じゅんばんで ならんでいるよ。<br>あいている ところには、なにが はいるかな？</p>
+            <div class="sequence-strip" id="sequence-strip" aria-label="ならんだ すうじや やじるし"></div>
+            <p class="sequence-status" id="sequence-status" role="status" aria-live="polite"></p>
+            <div class="sequence-pad" id="sequence-pad" aria-label="こたえの ボタン"></div>
+            <div class="sequence-tools"><button type="button" class="sequence-hint-button" id="sequence-hint-button">ヒントを みる</button></div>
+            <p class="sequence-hint is-hidden" id="sequence-hint" role="status" aria-live="polite"></p>
+            <button type="button" class="sequence-action" id="sequence-check" disabled>こたえあわせ</button>
+            <p class="sequence-feedback" id="sequence-feedback" role="status" aria-live="polite"></p>
+          </div>
+          <div class="sequence-review is-hidden" id="sequence-review">
+            <p class="sequence-explanation" id="sequence-explanation"></p>
+            <div class="sequence-steps" id="sequence-steps" aria-label="いくつずつ かわっているか"></div>
+            <button type="button" class="sequence-action" id="sequence-next">つぎへ →</button>
+          </div>
+        </div>
+      </section>
+
       <section class="records-panel is-hidden" id="settings-mode" aria-label="設定（保護者向け）">
         <div class="question-card parent-lock-card" id="parent-lock-card">
           <div class="prompt-row">
@@ -869,6 +895,27 @@
             <button type="submit" class="quiet-button">じゅんばんジムの設定を保存</button>
             <p class="settings-note" id="order-settings-feedback" role="status" aria-live="polite"></p>
           </form>
+          <h3 class="stats-heading">数列ジム</h3>
+          <p class="settings-note">すうじ・やじるし・かたちの ならびの きまりを見つけて、あいているところを答えます（しちだのプリントが出発点）。<strong>自動レベルアップ</strong>では、レベル1から始めて、ヒントを見ずに6問れんぞく正解するとレベルが上がり、新しい種類の きまりが出ます。前のレベルの問題も ふくしゅうとして混ざり、まちがえた種類・初めての種類は出やすくなります。初めて出る種類ではヒントを最初から見せます。</p>
+          <form id="sequence-settings-form" class="sequence-settings-form" novalidate>
+            <div class="stats-settings">
+              <label>出題のしかた <select id="set-sequence-mode"><option value="auto">自動レベルアップ（おすすめ）</option><option value="manual">種類をえらぶ</option></select></label>
+              <label>いまのレベル <select id="set-sequence-level"><option value="1">レベル1</option><option value="2">レベル2</option><option value="3">レベル3</option><option value="4">レベル4</option><option value="5">レベル5</option></select></label>
+              <label>いちばん大きい数（10〜99） <input type="number" id="set-sequence-max" min="10" max="99" step="1" inputmode="numeric"></label>
+              <label>ならべるマスの数（6〜10） <input type="number" id="set-sequence-cells" min="6" max="10" step="1" inputmode="numeric"></label>
+              <label>あいているところ（1〜3） <input type="number" id="set-sequence-blanks" min="1" max="3" step="1" inputmode="numeric"></label>
+            </div>
+            <fieldset><legend>もんだいの種類（「種類をえらぶ」のとき）</legend>
+              <div class="sequence-type-groups" id="set-sequence-types"></div>
+            </fieldset>
+            <p class="settings-note">レベル1・2は20まで、レベル3・4は50までの数で出します（「いちばん大きい数」がそれより小さければ、そちらが優先）。</p>
+            <button type="submit" class="quiet-button">数列ジムの設定を保存</button>
+            <p class="settings-note" id="sequence-settings-feedback" role="status" aria-live="polite"></p>
+          </form>
+          <p class="settings-note" id="sequence-type-stats-empty">数列ジムの種類別の成績は、まだありません。</p>
+          <div class="sequence-type-stats-wrap" id="sequence-type-stats-wrap">
+            <table class="sequence-type-stats"><thead><tr><th>レベル</th><th>種類</th><th>正解</th><th>まちがい</th><th></th></tr></thead><tbody id="sequence-type-stats"></tbody></table>
+          </div>
           <h3 class="stats-heading">きょうのミッション（タブごとの問題数）</h3>
           <p class="settings-note">全部のタブで指定した問題数を正解すると、ミッションクリアでポケモン1匹。<strong>0</strong>にするとそのタブは今日の必須から外れます</p>
           <div class="stats-settings" id="mission-cap-settings">
@@ -885,6 +932,7 @@
             <label>にがて道場 <input type="number" id="set-cap-weakness" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
             <label>カードバトル <input type="number" id="set-cap-cardbattle" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
             <label>じゅんばんジム <input type="number" id="set-cap-order" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
+            <label>数列ジム <input type="number" id="set-cap-sequence" min="0" max="999" inputmode="numeric" pattern="[0-9]*"></label>
           </div>
           <p class="settings-note settings-note-total" id="mission-cap-total"></p>
           <h3 class="stats-heading">いわくだきラン</h3>
@@ -984,11 +1032,13 @@
     <script src="visual-model.js?v=2"></script>
     <script src="visual-gym.js?v=5"></script>
     <script src="order-gym-model.js?v=1"></script>
-    <script src="app.js?v=99"></script>
+    <script src="sequence-gym-model.js?v=2"></script>
+    <script src="app.js?v=100"></script>
     <script src="rock-run-data.js?v=1"></script>
     <script src="rock-run.js?v=6"></script>
     <script src="card-battle-model.js?v=2"></script>
     <script src="card-battle.js?v=10"></script>
     <script src="order-gym.js?v=1"></script>
+    <script src="sequence-gym.js?v=2"></script>
   </body>
 </html>

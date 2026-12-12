@@ -10,7 +10,7 @@ const MODES = ["pair", "tenplus", "flash", "simple", "mogi", "bridge", "minus", 
 const WEAKNESS_SOURCE_MODES = ["simple", "bridge", "minus", "ice", "multiply"];
 // ふくしゅうジムは「その日の間違いを全部やる」モードなので、固定問数ミッションには含めない
 // カードバトルは初期値0（必須にしない）。設定タブで問題数を入れるとミッションに入る
-const MISSION_MODES = [...MODES, "weakness", "cardbattle", "order"];
+const MISSION_MODES = [...MODES, "weakness", "cardbattle", "order", "sequence"];
 // どのタブがポケモンゲット／コインゲージに進むかは、設定タブでタブごとに切り替えられる
 // （初期値は GAUGE_MODE_DEFAULTS）。ミッションの必要問題数も同様（MISSION_CAP_DEFAULTS）
 const GAUGE_MODE_DEFAULTS = ["simple", "bridge", "minus", "ice"];
@@ -75,7 +75,8 @@ const MISSION_CAP_DEFAULTS = {
   multiply: 20,
   weakness: 0,
   cardbattle: 0,
-  order: 0
+  order: 0,
+  sequence: 0
 };
 
 function defaultGaugeMap() {
@@ -87,6 +88,7 @@ function defaultGaugeMap() {
   map.dojo = false;
   map.weakness = false;
   map.order = false;
+  map.sequence = false;
   return map;
 }
 
@@ -108,6 +110,7 @@ function loadSettings() {
     rockRunSeconds: 8,
     rockRunHearts: 3,
     orderGym: { ...OrderGymModel.DEFAULTS },
+    sequenceGym: SequenceGymModel.normalize(),
     missionCaps: { ...MISSION_CAP_DEFAULTS },
     catchModes: defaultGaugeMap(), // ポケモンゲットに進めるタブ
     coinModes: defaultGaugeMap(), // コインゲージに進めるタブ
@@ -141,6 +144,7 @@ function loadSettings() {
   const rockRunHearts = Number(parsed.rockRunHearts);
   if (Number.isInteger(rockRunHearts) && rockRunHearts >= 1 && rockRunHearts <= 5) merged.rockRunHearts = rockRunHearts;
   merged.orderGym = OrderGymModel.normalize(parsed.orderGym);
+  merged.sequenceGym = SequenceGymModel.normalize(parsed.sequenceGym);
 
   // 旧形式の引き継ぎ: ジム・ダンジョン合算だった missionGoal を4タブに配分する
   const legacyGoal = Number(parsed.missionGoal);
@@ -173,7 +177,7 @@ function loadSettings() {
   merged.version = SETTINGS_VERSION;
   ["catchModes", "coinModes"].forEach((key) => {
     if (!parsed[key] || typeof parsed[key] !== "object") return;
-    [...MODES, "dojo", "weakness", "order"].forEach((mode) => {
+    [...MODES, "dojo", "weakness", "order", "sequence"].forEach((mode) => {
       if (typeof parsed[key][mode] === "boolean") merged[key][mode] = parsed[key][mode];
     });
   });
@@ -1445,7 +1449,7 @@ function renderMissionCaps() {
     const cap = missionCap(mode);
     if (cap <= 0) {
       // 追加モードは初期値がミッション外なので、何も出さない
-      el.textContent = mode === "cardbattle" || mode === "order" ? "" : "きょうは おやすみ";
+      el.textContent = mode === "cardbattle" || mode === "order" || mode === "sequence" ? "" : "きょうは おやすみ";
       return;
     }
     const left = Math.max(0, cap - (state.daily[`${mode}Used`] || 0));
@@ -1726,7 +1730,8 @@ MODE_LABELS.dojo = "ふくしゅうジム";
 MODE_LABELS.weakness = "にがて道場";
 MODE_LABELS.cardbattle = "カードバトル";
 MODE_LABELS.order = "じゅんばんジム";
-const SETTINGS_MODES = [...MODES, "dojo", "weakness", "order"];
+MODE_LABELS.sequence = "数列ジム";
+const SETTINGS_MODES = [...MODES, "dojo", "weakness", "order", "sequence"];
 
 function formatProblemLabel(mode, key) {
   if (mode === "flash") return `${key}こ`;
@@ -2334,6 +2339,7 @@ function buildWeaknessModeSettings() {
 
 function renderSettingsPanel() {
   window.orderGym?.renderSettings();
+  window.sequenceGym?.renderSettings();
   renderVisualAnswerInputToggle();
   renderFireDirectionToggle();
   renderExplanationWaitToggle();
@@ -4887,6 +4893,7 @@ function switchMode(mode) {
   window.rockRun?.leave();
   window.cardBattle?.leave();
   window.orderGym?.leave();
+  window.sequenceGym?.leave();
   if (mode !== "settings") lockParentSettings();
   clearNextQuestion();
   stopChallengeTimer();
@@ -4914,6 +4921,7 @@ function switchMode(mode) {
   qs("#rockrun-mode").classList.toggle("is-hidden", mode !== "rockrun");
   qs("#cardbattle-mode").classList.toggle("is-hidden", mode !== "cardbattle");
   qs("#order-mode").classList.toggle("is-hidden", mode !== "order");
+  qs("#sequence-mode").classList.toggle("is-hidden", mode !== "sequence");
   qs("#settings-mode").classList.toggle("is-hidden", mode !== "settings");
   qs("#calendar-mode").classList.toggle("is-hidden", mode !== "calendar");
 
@@ -4927,6 +4935,7 @@ function switchMode(mode) {
   if (mode === "rockrun") window.rockRun?.enter();
   if (mode === "cardbattle") window.cardBattle?.enter();
   if (mode === "order") window.orderGym?.enter();
+  if (mode === "sequence") window.sequenceGym?.enter();
   if (mode === "settings") showParentLockGate();
   if (mode === "calendar") {
     calendarOffset = 0;

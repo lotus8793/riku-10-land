@@ -1,4 +1,4 @@
-const CACHE = "riku10-v2-145";
+const CACHE = "riku10-v2-146";
 const ASSETS = [
   "./",
   "./index.html",
@@ -7,6 +7,9 @@ const ASSETS = [
   "./order-gym-model.js",
   "./order-gym.js",
   "./order-gym.css",
+  "./sequence-gym-model.js",
+  "./sequence-gym.js",
+  "./sequence-gym.css",
   "./card-battle-model.js",
   "./card-battle.js",
   "./card-battle.css",
