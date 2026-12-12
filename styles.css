@@ -3713,3 +3713,9 @@ body.no-explain .multiply-block-text {
 @keyframes master-sparkle{from{opacity:.35;transform:scale(.75)}to{opacity:1;transform:scale(1.1)}}
 @media(max-height:600px){.review-unlock-card{padding:14px 20px}.review-unlock-kicker{margin-bottom:8px}.review-gym{width:230px}.review-gym-doorway{height:130px}.review-gym-sign{padding:5px;margin-bottom:8px;font-size:17px}.review-unlock-title{margin-top:14px}.master-reward-art{height:210px}}
 @media(prefers-reduced-motion:reduce){.review-unlock-card,.review-gym-light,.review-unlock-title,.review-unlock-note,.master-reward-ball,.master-sparkle{animation:none}.review-gym-door-left{animation:none;transform:rotateY(-105deg)}.review-gym-door-right{animation:none;transform:rotateY(105deg)}}
+
+/* 炎のダンジョンも、かけざんジムBと同じく 10のくらい→1のくらい の順に答える。 */
+.adventure-card .bridge-equation{display:flex;align-items:center;justify-content:center;gap:clamp(8px,1.8vw,16px);line-height:1}
+.bridge-equation.is-solved{font-size:56px;line-height:1}
+.bridge-answer .multiply-answer-digit{border-color:#ffc2a8;color:#d4541c}
+@media(max-width:719px){.adventure-card .bridge-equation,.bridge-equation.is-solved{font-size:clamp(37px,11vw,50px)}}

@@ -776,9 +776,8 @@ const state = {
   minus: { removed: [] },
   // こおりのダンジョン: 10のかたまりから引く数だけ、自分で消してから答える
   ice: { phase: "remove", removed: [], pointerActive: false, pointerId: null },
-  // かけざんジム: 十の位を先に選び、つぎに一の位を選ぶ
+  // かけざんジムA
   visual: { ...KakezanVisual.initialGame, answer: [] },
-  multiply: { stage: "tens", tens: undefined, ones: undefined },
   combo: 0,
   stars: 0,
   totalCorrect: Number(localStorage.getItem(TOTAL_KEY) || "0") || 0,
@@ -855,6 +854,12 @@ const els = {
   fireDirectionToggle: qs("#fire-direction-toggle"),
   fireDirectionToggleLabel: qs("#fire-direction-toggle-label"),
   bridgeEquation: qs("#bridge-equation"),
+  bridgeExpression: qs("#bridge-expression"),
+  bridgeAnswer: qs("#bridge-answer"),
+  bridgeTens: qs("#bridge-tens"),
+  bridgeOnes: qs("#bridge-ones"),
+  bridgePadStep: qs("#bridge-pad-step"),
+  bridgeBack: qs("#bridge-back"),
   bridgeBoard: qs("#bridge-board"),
   bridgeChain: qs("#bridge-chain"),
   bridgeLeftLabel: qs("#bridge-left-label"),
@@ -3913,6 +3918,98 @@ window.addEventListener("pointercancel", bridgeMogiDragCancel);
 els.bridgeMogiHelpToggle.addEventListener("click", toggleBridgeMogiHelp);
 els.bridgeMogiHelpReset.addEventListener("click", resetBridgeMogiHelp);
 
+/* ---------- 十の位→一の位で答える数字パッド（炎のダンジョン・かけざんジムB） ---------- */
+
+function createDigitPad({ mode, answerEl, tensEl, onesEl, keypad, stepEl, backEl, feedback, onStage, onSubmit }) {
+  let pad = { stage: "tens", tens: undefined, ones: undefined };
+
+  function renderDraft() {
+    const { stage, tens, ones } = pad;
+    answerEl.classList.remove("is-final");
+    tensEl.classList.remove("is-empty");
+    tensEl.classList.toggle("is-none", tens === null);
+    tensEl.textContent = tens === undefined ? "?" : tens === null ? "なし" : String(tens);
+    onesEl.textContent = ones === undefined ? "?" : String(ones);
+    answerEl.setAttribute(
+      "aria-label",
+      stage === "tens"
+        ? "まず10のくらいを入力"
+        : `${tens === null ? "10のくらいはなし" : `10のくらいは${tens}`}、つぎに1のくらいを入力`
+    );
+  }
+
+  function renderKeypad(stage) {
+    keypad.replaceChildren();
+    keypad.classList.remove("is-locked");
+    const values = stage === "tens" ? [1, 2, 3, 4, 5, 6, 7, 8, 9, null] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
+    keypad.setAttribute("aria-label", stage === "tens" ? "10のくらいの数字パッド" : "1のくらいの数字パッド");
+    values.forEach((value) => {
+      const button = document.createElement("button");
+      button.className = "choice-card multiply-key";
+      button.type = "button";
+      button.textContent = value === null ? "なし" : String(value);
+      button.dataset.value = value === null ? "none" : String(value);
+      if (value === null || value === 0) button.classList.add("is-wide");
+      button.setAttribute("aria-label", value === null ? "10のくらいはなし" : String(value));
+      button.addEventListener("click", () => choose(value, button));
+      keypad.append(button);
+    });
+  }
+
+  function showTensStage(message) {
+    pad = { stage: "tens", tens: undefined, ones: undefined };
+    renderDraft();
+    renderKeypad("tens");
+    stepEl.textContent = "① まず 10のくらい";
+    backEl.classList.add("is-hidden");
+    feedback.className = "feedback";
+    feedback.textContent = message;
+  }
+
+  function choose(value, button) {
+    if (state.locked[mode]) return;
+    if (pad.stage === "tens") {
+      pad = { stage: "ones", tens: value, ones: undefined };
+      renderDraft();
+      renderKeypad("ones");
+      stepEl.textContent = "② つぎに 1のくらい";
+      backEl.classList.remove("is-hidden");
+      feedback.className = "feedback";
+      feedback.textContent = "つぎは 1のくらいを いれてね";
+      onStage?.();
+      return;
+    }
+    pad.ones = value;
+    const entered = pad.tens === null ? value : pad.tens * 10 + value;
+    onSubmit(entered, button);
+  }
+
+  backEl.addEventListener("click", () => {
+    if (state.locked[mode] || pad.stage !== "ones") return;
+    showTensStage("10のくらいから いれなおしてね");
+  });
+
+  return {
+    reset() {
+      showTensStage("10のくらいから いれてね");
+    },
+    showFinal(answer, correct) {
+      answerEl.classList.add("is-final");
+      tensEl.classList.remove("is-none");
+      tensEl.textContent = answer >= 10 ? String(Math.floor(answer / 10)) : "";
+      tensEl.classList.toggle("is-empty", answer < 10);
+      onesEl.textContent = String(answer % 10);
+      answerEl.setAttribute("aria-label", `こたえは${answer}`);
+      stepEl.textContent = correct ? "○ せいかい！" : `こたえは ${answer}`;
+      keypad.classList.add("is-locked");
+      keypad.querySelectorAll("button").forEach((button) => {
+        button.disabled = true;
+      });
+      backEl.classList.add("is-hidden");
+    }
+  };
+}
+
 /* ---------- ぼうけん（さくらんぼ） ---------- */
 
 function renderDonorDots(count, moved = 0) {
@@ -4034,11 +4131,23 @@ function clearBridgeReveal() {
   }
 }
 
-function bridgeEquationText(problem, answer = null) {
+function bridgeExpressionText(problem) {
   const first = Number.isFinite(problem.displayA) ? problem.displayA : problem.big;
   const second = Number.isFinite(problem.displayB) ? problem.displayB : problem.small;
-  return `${first} + ${second}${answer === null ? "" : ` = ${answer}`}`;
+  return `${first} + ${second}`;
 }
+
+const bridgePad = createDigitPad({
+  mode: "bridge",
+  answerEl: els.bridgeAnswer,
+  tensEl: els.bridgeTens,
+  onesEl: els.bridgeOnes,
+  keypad: M.bridge.choices,
+  stepEl: els.bridgePadStep,
+  backEl: els.bridgeBack,
+  feedback: M.bridge.feedback,
+  onSubmit: (entered, button) => chooseBridge(entered, button)
+});
 
 function nextBridge() {
   if (!guardNext("bridge")) return;
@@ -4050,22 +4159,18 @@ function nextBridge() {
   state.lastKey.bridge = problemKey(state.problem.bridge);
   const currentBridge = state.problem.bridge;
   const need = 10 - currentBridge.big;
-  els.bridgeEquation.textContent = bridgeEquationText(currentBridge);
+  els.bridgeExpression.textContent = bridgeExpressionText(currentBridge);
   els.bridgeBoard.classList.toggle("is-source-left", currentBridge.sourceOnLeft);
   els.bridgeLeftLabel.textContent = currentBridge.big;
   els.bridgeRightLabel.textContent = currentBridge.small;
   els.bridgeEquation.classList.remove("is-solved");
   els.bridgeChain.textContent = "";
   els.bridgeChain.classList.remove("is-solved");
-  M.bridge.feedback.className = "feedback";
-  M.bridge.feedback.textContent = "こたえを えらんでね";
   setNextButton("bridge", false);
   els.bridgeFrame.classList.remove("is-ten-complete");
   renderTenFrame(els.bridgeFrame, currentBridge.big, need);
   renderDonorDots(currentBridge.small, 0);
-  renderChoiceButtons(M.bridge.choices, [11, 12, 13, 14, 15, 16, 17, 18], (value, button) => {
-    chooseBridge(value, button, currentBridge);
-  });
+  bridgePad.reset();
   if (state.activeMode === "bridge") startChallengeTimer();
 }
 
@@ -4078,18 +4183,16 @@ function chooseBridge(value, button, problem = state.problem.bridge) {
   const correct = value === answer;
   if (answerCountsForProgress("bridge")) recordAnswer("bridge", problem, correct);
   button.classList.add(correct ? "is-correct" : "is-wrong");
+  bridgePad.showFinal(answer, correct);
+  els.bridgeEquation.classList.add("is-solved");
 
   if (correct) {
-    els.bridgeEquation.textContent = bridgeEquationText(problem, answer);
-    els.bridgeEquation.classList.add("is-solved");
     onCorrect("bridge");
-    scheduleBridgeReveal(problem, need, rest);
   } else {
-    els.bridgeEquation.textContent = bridgeEquationText(problem, answer);
-    els.bridgeEquation.classList.add("is-solved");
-    onWrong("bridge", `${problem.big}を10にして、のこりをたすよ`, answer);
-    scheduleBridgeReveal(problem, need, rest);
+    onWrong("bridge");
+    M.bridge.feedback.innerHTML = `ふせいかい！ <strong>${value}</strong> ではなく <strong>${answer}</strong> だよ`;
   }
+  scheduleBridgeReveal(problem, need, rest);
 }
 
 bindVisualGym();
@@ -4127,47 +4230,18 @@ function multiplyReading(problem) {
   return `${MULTIPLY_CALLS[problem.a][problem.b - 1]}${connector}、${japaneseNumberReading(answer)}`;
 }
 
-function renderMultiplyDraft() {
-  const { stage, tens, ones } = state.multiply;
-  els.multiplyAnswer.classList.remove("is-final");
-  els.multiplyTens.classList.toggle("is-none", tens === null);
-  els.multiplyTens.textContent = tens === undefined ? "?" : tens === null ? "なし" : String(tens);
-  els.multiplyOnes.textContent = ones === undefined ? "?" : String(ones);
-  els.multiplyAnswer.setAttribute(
-    "aria-label",
-    stage === "tens"
-      ? "まず10のくらいを入力"
-      : `${tens === null ? "10のくらいはなし" : `10のくらいは${tens}`}、つぎに1のくらいを入力`
-  );
-}
-
-function renderMultiplyFinalAnswer(answer) {
-  els.multiplyAnswer.classList.add("is-final");
-  els.multiplyTens.classList.remove("is-none");
-  els.multiplyTens.textContent = answer >= 10 ? String(Math.floor(answer / 10)) : "";
-  els.multiplyTens.classList.toggle("is-empty", answer < 10);
-  els.multiplyOnes.textContent = String(answer % 10);
-  els.multiplyAnswer.setAttribute("aria-label", `こたえは${answer}`);
-}
-
-function renderMultiplyKeypad(stage) {
-  const keypad = M.multiply.choices;
-  keypad.replaceChildren();
-  keypad.classList.remove("is-locked");
-  const values = stage === "tens" ? [1, 2, 3, 4, 5, 6, 7, 8, 9, null] : [1, 2, 3, 4, 5, 6, 7, 8, 9, 0];
-  keypad.setAttribute("aria-label", stage === "tens" ? "10のくらいの数字パッド" : "1のくらいの数字パッド");
-  values.forEach((value) => {
-    const button = document.createElement("button");
-    button.className = "choice-card multiply-key";
-    button.type = "button";
-    button.textContent = value === null ? "なし" : String(value);
-    button.dataset.value = value === null ? "none" : String(value);
-    if (value === null || value === 0) button.classList.add("is-wide");
-    button.setAttribute("aria-label", value === null ? "10のくらいはなし" : String(value));
-    button.addEventListener("click", () => chooseMultiplyDigit(value, button));
-    keypad.append(button);
-  });
-}
+const multiplyPad = createDigitPad({
+  mode: "multiply",
+  answerEl: els.multiplyAnswer,
+  tensEl: els.multiplyTens,
+  onesEl: els.multiplyOnes,
+  keypad: M.multiply.choices,
+  stepEl: els.multiplyPadStep,
+  backEl: els.multiplyBack,
+  feedback: M.multiply.feedback,
+  onStage: () => keepMultiplyVisible(state.problem.multiply),
+  onSubmit: submitMultiply
+});
 
 function renderMultiplyBoard(problem) {
   buildVisualBoard(els.multiplyBoard, problem);
@@ -4182,14 +4256,6 @@ function showMultiplyExplanation(problem) {
   els.multiplyExplanation.classList.remove("is-hidden");
 }
 
-function lockMultiplyKeypad() {
-  M.multiply.choices.classList.add("is-locked");
-  M.multiply.choices.querySelectorAll("button").forEach((button) => {
-    button.disabled = true;
-  });
-  els.multiplyBack.classList.add("is-hidden");
-}
-
 function keepMultiplyVisible(problem) {
   requestAnimationFrame(() => {
     if (state.activeMode !== "multiply" || state.problem.multiply !== problem) return;
@@ -4197,34 +4263,15 @@ function keepMultiplyVisible(problem) {
   });
 }
 
-function chooseMultiplyDigit(value, button) {
-  if (state.locked.multiply) return;
-  if (state.multiply.stage === "tens") {
-    state.multiply.tens = value;
-    state.multiply.ones = undefined;
-    state.multiply.stage = "ones";
-    renderMultiplyDraft();
-    renderMultiplyKeypad("ones");
-    els.multiplyPadStep.textContent = "② つぎに 1のくらい";
-    els.multiplyBack.classList.remove("is-hidden");
-    M.multiply.feedback.className = "feedback";
-    M.multiply.feedback.textContent = "つぎは 1のくらいを いれてね";
-    keepMultiplyVisible(state.problem.multiply);
-    return;
-  }
-
-  state.multiply.ones = value;
+function submitMultiply(entered, button) {
   const problem = state.problem.multiply;
-  const entered = state.multiply.tens === null ? value : state.multiply.tens * 10 + value;
   const answer = problem.a * problem.b;
   const correct = entered === answer;
   recordAnswer("multiply", problem, correct);
   button.classList.add(correct ? "is-correct" : "is-wrong");
-  renderMultiplyFinalAnswer(answer);
+  multiplyPad.showFinal(answer, correct);
   els.multiplyEquation.classList.add("is-solved");
-  els.multiplyPadStep.textContent = correct ? "○ せいかい！" : `こたえは ${answer}`;
   showMultiplyExplanation(problem);
-  lockMultiplyKeypad();
   keepMultiplyVisible(problem);
 
   if (correct) {
@@ -4240,35 +4287,18 @@ function nextMultiply() {
   const problem = pickWeighted("multiply", multiplyProblems, state.lastKey.multiply);
   state.problem.multiply = problem;
   state.lastKey.multiply = abKey(problem);
-  state.multiply = { stage: "tens", tens: undefined, ones: undefined };
   els.multiplyLeft.textContent = problem.a;
   els.multiplyRight.textContent = problem.b;
   els.multiplyEquation.classList.remove("is-solved");
-  els.multiplyTens.classList.remove("is-empty", "is-none");
   els.multiplyExplanation.classList.add("is-hidden");
   els.multiplyReading.textContent = "";
   els.multiplyBoard.replaceChildren();
   els.multiplyBlockText.textContent = "";
-  els.multiplyPadStep.textContent = "① まず 10のくらい";
-  els.multiplyBack.classList.add("is-hidden");
-  M.multiply.feedback.className = "feedback";
-  M.multiply.feedback.textContent = "10のくらいから いれてね";
   setNextButton("multiply", false);
-  renderMultiplyDraft();
-  renderMultiplyKeypad("tens");
+  multiplyPad.reset();
   keepMultiplyVisible(problem);
   if (state.activeMode === "multiply") startChallengeTimer();
 }
-
-els.multiplyBack.addEventListener("click", () => {
-  if (state.locked.multiply || state.multiply.stage !== "ones") return;
-  state.multiply = { stage: "tens", tens: undefined, ones: undefined };
-  renderMultiplyDraft();
-  renderMultiplyKeypad("tens");
-  els.multiplyPadStep.textContent = "① まず 10のくらい";
-  els.multiplyBack.classList.add("is-hidden");
-  M.multiply.feedback.textContent = "10のくらいから いれなおしてね";
-});
 
 /* ---------- ひきざん ---------- */
 

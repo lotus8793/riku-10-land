@@ -270,7 +270,14 @@
             </div>
             <div class="timer-count"><span id="bridge-time">60</span>びょう</div>
           </div>
-          <div class="equation bridge-equation" id="bridge-equation">8 + 3</div>
+          <div class="equation bridge-equation" id="bridge-equation" aria-live="polite">
+            <span id="bridge-expression">8 + 3</span>
+            <span aria-hidden="true">=</span>
+            <span class="multiply-answer bridge-answer" id="bridge-answer" aria-label="こたえはまだ入力されていません">
+              <span class="multiply-answer-digit" id="bridge-tens">?</span>
+              <span class="multiply-answer-digit" id="bridge-ones">?</span>
+            </span>
+          </div>
           <div class="equation-chain" id="bridge-chain"></div>
           <div class="bridge-board" id="bridge-board">
             <div>
@@ -285,7 +292,11 @@
           <p class="feedback" id="bridge-feedback" aria-live="polite">いくつわけたら 10 になる？</p>
           <button class="next-button is-hidden" type="button" id="bridge-next">つぎへ</button>
         </div>
-        <div class="choice-grid" id="bridge-choices" aria-label="こたえのカード"></div>
+        <div class="multiply-pad-panel bridge-pad-panel">
+          <p class="multiply-pad-step" id="bridge-pad-step">① まず 10のくらい</p>
+          <div class="choice-grid multiply-keypad" id="bridge-choices" aria-label="10のくらいの数字パッド"></div>
+          <button class="multiply-back is-hidden" type="button" id="bridge-back">← 10のくらいを えらびなおす</button>
+        </div>
         <div class="bridge-mogi-help-area">
           <button class="bridge-mogi-help-button" type="button" id="bridge-mogi-help-toggle" aria-expanded="false">わからない → もぎで考える</button>
           <div class="bridge-mogi-helper is-hidden" id="bridge-mogi-helper">
