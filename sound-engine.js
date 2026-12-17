@@ -7,12 +7,15 @@
   // C5, E5, G5, C6, E6, G6, C7 — コンボ5ごとに1音ずつ豪華に
   const LADDER = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093];
 
-  // 「なぞが とけた！」ジングル（オリジナル）：下から かけあがる アルペジオのあと、
-  // 明るい和音が ひびいて きまる。約1.4秒。
-  const SOLVED_RUN = [392, 523.25, 659.25, 783.99, 880, 1046.5]; // G4 C5 E5 G5 A5 C6
-  const SOLVED_CHORD = [1046.5, 1318.5, 1567.98]; // C6 E6 G6
-  const SOLVED_SPARKLE = [2093, 2637.02]; // C7 E7
-  const SOLVED_STEP = 0.075;
+  // 「なぞが とけた！」ジングル（オリジナル。既存のゲーム音楽のメロディは なぞらない）：
+  // ファミコンふうの 矩形波で、16分音符くらいの はやい つぶ。
+  // ふしぎな 減七の和音で 3度ずつ くだって（ド♯ ラ♯ ソ ミ）、そこから レの長和音へ
+  // かけあがり（ファ♯ ラ レ）、レ・ファ♯・ラ の和音で きっぱり きまって、さいごに きらきら。約1.2秒。
+  const SOLVED_STEP = 0.07;
+  const SOLVED_DOWN = [1108.73, 932.33, 783.99, 659.25]; // C#6 A#5 G5 E5（減七の和音を くだる）
+  const SOLVED_UP = [739.99, 880, 1174.66]; // F#5 A5 D6（レの長和音を のぼる）
+  const SOLVED_CHORD = [1174.66, 1479.98, 1760]; // D6 F#6 A6
+  const SOLVED_SPARKLE = [2349.32, 2959.96]; // D7 F#7
 
   function tonePlan(kind, combo = 0) {
     const tier = Math.min(Math.floor(combo / 5), LADDER.length - 3);
@@ -35,10 +38,11 @@
 
   // ジングルの音符（start は秒、dur は鳴っている長さ）
   function solvedPlan() {
-    const notes = SOLVED_RUN.map((freq, i) => ({ freq, start: i * SOLVED_STEP, dur: .16, type: "triangle", peak: .13 }));
-    const chordAt = SOLVED_RUN.length * SOLVED_STEP + .04;
-    SOLVED_CHORD.forEach((freq) => notes.push({ freq, start: chordAt, dur: .9, type: "triangle", peak: .09 }));
-    SOLVED_SPARKLE.forEach((freq, i) => notes.push({ freq, start: chordAt + .06 + i * .07, dur: .6, type: "sine", peak: .05 }));
+    const melody = [...SOLVED_DOWN, ...SOLVED_UP];
+    const notes = melody.map((freq, i) => ({ freq, start: i * SOLVED_STEP, dur: .065, type: "square", peak: .07 }));
+    const chordAt = melody.length * SOLVED_STEP;
+    SOLVED_CHORD.forEach((freq) => notes.push({ freq, start: chordAt, dur: .75, type: "square", peak: .045 }));
+    SOLVED_SPARKLE.forEach((freq, i) => notes.push({ freq, start: chordAt + .08 + i * .07, dur: .4, type: "sine", peak: .045 }));
     return notes;
   }
 

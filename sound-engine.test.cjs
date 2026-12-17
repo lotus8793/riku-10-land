@@ -57,20 +57,46 @@ test("a closed context is replaced, and no AudioContext means silence without er
   assert.doesNotThrow(() => broken.playTone("good"));
 });
 
-test("the solved jingle runs up an arpeggio and lands on a bright major chord within 1-2 seconds", () => {
+const semitones = (a, b) => Math.round(12 * Math.log2(b / a));
+
+test("the solved jingle goes down (mysterious diminished steps), then up, and lands on a bright major chord within 1-2 seconds", () => {
   const plan = solvedPlan();
-  const run = plan.filter((n) => n.dur < .3);
-  const chord = plan.filter((n) => n.dur >= .3 && n.type === "triangle");
-  assert(run.length >= 5);
-  run.forEach((n, i) => { if (i) { assert(n.freq > run[i - 1].freq); assert(n.start > run[i - 1].start); } });
-  assert(chord.every((n) => n.start > run[run.length - 1].start));
+  const melody = plan.filter((n) => n.dur < .3);
+  const chord = plan.filter((n) => n.dur >= .3 && n.type === "square");
+  const freqs = melody.map((n) => n.freq);
+  // いちど さがって、それから あがる
+  const low = freqs.indexOf(Math.min(...freqs));
+  assert(low > 0 && low < freqs.length - 1);
+  freqs.forEach((f, i) => { if (i && i <= low) assert(f < freqs[i - 1]); if (i > low) assert(f > freqs[i - 1]); });
+  assert(freqs[freqs.length - 1] > freqs[0], "ends higher than it starts");
+  // くだりは 減七の和音（3はんおんずつ）で ふしぎな ひびき
+  for (let i = 1; i <= low; i += 1) assert.equal(semitones(freqs[i - 1], freqs[i]), -3);
+  // ファミコンふうの 矩形波・16分音符くらいの はやさ
+  assert(melody.every((n) => n.type === "square"));
+  melody.forEach((n, i) => { if (i) assert(n.start - melody[i - 1].start <= .1); });
+  // さいごは 長和音（ね・3ど・5ど）で、メロディの さいごの音が ね
   const [root, third, fifth] = chord.map((n) => n.freq).sort((a, b) => a - b);
-  assert(Math.abs(third / root - 5 / 4) < .01 && Math.abs(fifth / root - 3 / 2) < .01, "major triad");
-  assert(chord[0].freq >= run[run.length - 1].freq, "ends at the top");
+  assert.equal(semitones(root, third), 4);
+  assert.equal(semitones(root, fifth), 7);
+  assert.equal(root, freqs[freqs.length - 1]);
+  assert(chord.every((n) => n.start > melody[melody.length - 1].start));
+  assert(plan.some((n) => n.type === "sine" && n.freq > fifth), "short sparkle on top");
   const length = Math.max(...plan.map((n) => n.start + n.dur));
   assert(length >= 1 && length <= 2, `length ${length}`);
   const { win } = fakeWindow();
   assert.equal(createSoundEngine(win).playSolved(), length);
+});
+
+test("the jingle does not trace a well-known game's secret-found melody", () => {
+  // よく知られた「なぞを といた」音の 音程の ならび（半音）。2つ続けて おなじ うごきに ならないこと
+  const reference = [-1, -3, -6, -1, 8, 4, 4];
+  const freqs = solvedPlan().filter((n) => n.dur < .3).map((n) => n.freq);
+  const mine = freqs.slice(1).map((f, i) => semitones(freqs[i], f));
+  for (let i = 0; i + 1 < mine.length; i += 1) {
+    for (let j = 0; j + 1 < reference.length; j += 1) {
+      assert(!(mine[i] === reference[j] && mine[i + 1] === reference[j + 1]), `${mine} vs reference at ${i}/${j}`);
+    }
+  }
 });
 
 test("the plain correct chime is held back while the jingle plays, other sounds are not", () => {
