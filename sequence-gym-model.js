@@ -36,15 +36,15 @@
   const HINTS = {
     step: "となりの すうじと くらべて、いくつずつ かわって いるかな？",
     withOne: "1は ほかの すうじの あとに かならず つくよ。1の まえの すうじは いくつずつ かわって いるかな？",
-    withSep: "おなじ すうじが 1つおきに でて くるよ。ほかの すうじは どう かわって いるかな？",
+    withSep: "おなじ すうじが ひとつおきに でて くるよ。ほかの すうじは どう かわって いるかな？",
     cycle: "こえに だして いって みよう。どこから また おなじに なるかな？",
-    tenPairs: "となりどうしの 2つの すうじを たして みよう。",
-    staircase: "2つずつ くぎって みよう。",
-    twoRules: "1つおきに ゆびで おさえて みよう。2つの ならびが まざって いるよ。",
+    tenPairs: "となりどうしの ふたつの すうじを たして みよう。",
+    staircase: "ふたつずつ くぎって みよう。",
+    twoRules: "ひとつおきに ゆびで おさえて みよう。ふたつの ならびが まざって いるよ。",
     growingNum: "おなじ すうじが いくつ ならんで いるか かぞえて みよう。",
     growingDots: "●と ●の あいだの ○を かぞえて みよう。",
     diffUp: "となりとの ちがいを ならべて みよう。ちがいは どう かわって いるかな？",
-    rows: "1つの れつずつ、はじめの まとまりが ずっと おなじ じゅんばんで つづいて いるか みてみよう。",
+    rows: "ひとつの れつずつ、はじめの まとまりが ずっと おなじ じゅんばんで つづいて いるか みてみよう。",
     dots: "●の かずを かぞえて みよう。いくつずつ かわって いるかな？"
   };
 
@@ -327,7 +327,7 @@
         const start = fitStart(0, s.max, terms, random);
         if (start === null) return null;
         const a = arith(start, 1, terms);
-        return twoLines(n, a, a.map((v) => v + 1), `2つずつの くみ（${a[0]} ${a[0] + 1}、${a[1]} ${a[1] + 1}…）が 1つずつ ずれて いるよ。`, HINTS.staircase);
+        return twoLines(n, a, a.map((v) => v + 1), `ふたつずつの くみ（${a[0]} ${a[0] + 1}、${a[1]} ${a[1] + 1}…）が ひとつずつ ずれて いるよ。`, HINTS.staircase);
       }
     },
     {
@@ -346,7 +346,7 @@
         if (big * Math.floor(n / 2) > s.max) return null;
         const startA = fitStart(1, Math.min(9, s.max), terms - 1, random);
         if (startA === null) return null;
-        return twoLines(n, arith(startA, 1, terms), arith(big, big, terms), `1つおきに みると、1ずつ ふえる かずと、${big}ずつ ふえる かずが まざって いるよ。`, HINTS.twoRules);
+        return twoLines(n, arith(startA, 1, terms), arith(big, big, terms), `ひとつおきに みると、1ずつ ふえる かずと、${big}ずつ ふえる かずが まざって いるよ。`, HINTS.twoRules);
       }
     },
     { id: "chooseAnimals", level: 4, label: "どうぶつの くりかえし・4こ ひとまとまり", make: chooseType(["animals"], ["ABCD", "ABAC", "AABB", "ABCB", "AABC"], 10, 4) },
@@ -380,7 +380,7 @@
         const start = fitStart(1, s.max, span, random);
         if (start === null) return null;
         const values = Array.from({ length: n }, (_, i) => start + i * (i + 1) / 2);
-        return { values: str(values), input: "number", check: { kind: "prefix", length: 4 }, explain: "ふえかたが +1、+2、+3… と 1つずつ おおきく なって いるよ。", chips: true, hint: HINTS.diffUp };
+        return { values: str(values), input: "number", check: { kind: "prefix", length: 4 }, explain: "ふえかたが +1、+2、+3… と ひとつずつ おおきく なって いるよ。", chips: true, hint: HINTS.diffUp };
       }
     },
     { id: "step3", level: 5, label: "3ずつ ふえる・へる", make: arithmetic([3], [1, -1]) },
@@ -396,7 +396,7 @@
         if (a0 === null || bLow === null) return null;
         const a = arith(a0, stepA, termsA);
         const b = arith(bLow, stepB, termsB).reverse();
-        return twoLines(n, a, b, `1つおきに みると、${way(stepA)} いる かずと、${way(-stepB)} いる かずが まざって いるよ。`, HINTS.twoRules);
+        return twoLines(n, a, b, `ひとつおきに みると、${way(stepA)} いる かずと、${way(-stepB)} いる かずが まざって いるよ。`, HINTS.twoRules);
       }
     },
     {
@@ -601,7 +601,7 @@
     if (question.format === "rows") {
       return {
         rows: question.rows.map((row) => ({ frame: Array.from({ length: row.period }, (_, i) => i), bands: bandsFrom(row.values.length, row.period, 0) })),
-        text1: "どの れつも、さいしょの わくの なかが 1つの まとまり だよ。そのあとも おなじ じゅんばんかな？",
+        text1: "どの れつも、さいしょの わくの なかが ひとつの まとまり だよ。そのあとも おなじ じゅんばんかな？",
         text2: question.explain
       };
     }
@@ -617,7 +617,7 @@
       return {
         frame,
         bands: bandsFrom(n, period, start % period),
-        text1: `わくの なかの「${unitText}」が 1つの まとまり だよ。この あとも おなじ じゅんばんで ならんで いるかな？`,
+        text1: `わくの なかの「${unitText}」が ひとつの まとまり だよ。この あとも おなじ じゅんばんで ならんで いるかな？`,
         text2: question.explain
       };
     }
@@ -632,7 +632,7 @@
     if (check.lines.length > 1) {
       const lineOf = Array(n).fill(0);
       check.lines.forEach((line, k) => line.indices.forEach((i) => { lineOf[i] = k; }));
-      return { frame: [], bands: lineOf, lines: true, text1: "1つおきに いろを わけたよ。おなじ いろの かずどうしを くらべて みよう。", text2: question.explain };
+      return { frame: [], bands: lineOf, lines: true, text1: "ひとつおきに いろを わけたよ。おなじ いろの かずどうしを くらべて みよう。", text2: question.explain };
     }
     // 1れつの 数：見えている となりどうしの ちがいを しめす
     for (let i = 0; i + 1 < n; i += 1) {

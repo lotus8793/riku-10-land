@@ -12,7 +12,7 @@
     fill: "すうじや かたちが、ある じゅんばんで ならんでいるよ。<br>あいている ところには、なにが はいるかな？",
     choose: "やくそくどおりに ならんでいるよ。<br>□に はいるものを したから えらぼう。",
     pair: "やくそくどおりに ならんでいるよ。<br>○と×に はいる くみあわせを えらぼう。",
-    pick: "やくそくどおりに ならんでいる れつを 1つ えらぼう。",
+    pick: "やくそくどおりに ならんでいる れつを ひとつ えらぼう。",
     judge: "やくそくどおりの れつには ○、<br>ちがう れつには × を つけよう。"
   };
   let question = null;
@@ -27,7 +27,7 @@
   let firstResult = null;
   let number = 0;
   let timers = [];
-  let revealing = false; // こたえを 1つずつ みせている あいだ
+  let revealing = false; // こたえを ひとつずつ みせている あいだ
   let progress = M.normalizeProgress();
   try { progress = M.normalizeProgress(JSON.parse(localStorage.getItem(PROGRESS_KEY) || "{}")); } catch {}
   const saveProgress = () => { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch {} };
@@ -437,7 +437,7 @@
     $("hint-button").classList.add("is-hidden");
     $("check").classList.add("is-hidden");
     $("feedback").className = "sequence-feedback is-miss";
-    $("feedback").textContent = "いっしょに みてみよう。まとまりを 1つずつ あてはめるよ。";
+    $("feedback").textContent = "いっしょに みてみよう。まとまりを ひとつずつ あてはめるよ。";
     renderLevel();
     if (isRows()) {
       answers = question.rowMode === "pick" ? { row: question.rows.findIndex((r) => r.ok) } : Object.fromEntries(question.rows.map((r, i) => [i, r.ok]));
@@ -503,12 +503,12 @@
     renderChips();
     $("review").classList.remove("is-hidden");
     $("board").classList.add("is-answered");
-    if (levelUp) {
-      playTone("shiny");
-      if (typeof burstConfetti === "function") burstConfetti(40);
-    } else if (kind !== "reveal") {
-      playTone("good");
-      if (typeof burstConfetti === "function" && kind === "first") burstConfetti(14);
+    if (kind !== "reveal") {
+      // とけたら「なぞが とけた！」ジングル（ふつうの正解音の かわり）。
+      // レベルアップの キラキラは、ジングルが おわってから つなげる
+      const length = playSolvedJingle();
+      if (levelUp) setTimeout(() => playTone("shiny"), Math.round(length * 1000));
+      if (typeof burstConfetti === "function" && (levelUp || kind === "first")) burstConfetti(levelUp ? 40 : 14);
     }
     renderMissionCaps();
   }

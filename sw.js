@@ -1,9 +1,10 @@
-const CACHE = "riku10-v2-147";
+const CACHE = "riku10-v2-148";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./sound-engine.js",
   "./order-gym-model.js",
   "./order-gym.js",
   "./order-gym.css",

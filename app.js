@@ -2564,87 +2564,30 @@ function burstConfetti(count) {
   }
 }
 
+// 音は sound-engine.js の ひとつの AudioContext で鳴らす（音のたびに作らない）
+const soundEngine = SoundEngine.createSoundEngine(window);
+
 function playTone(kind, combo = 0) {
-  const AudioContext = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContext) return;
+  soundEngine.playTone(kind, combo);
+}
 
-  const ctx = new AudioContext();
-  // C5, E5, G5, C6, E6, G6, C7 — コンボ5ごとに1音ずつ豪華に
-  const LADDER = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093];
-  const tier = Math.min(Math.floor(combo / 5), LADDER.length - 3);
-  const notes = kind === "good"
-    ? LADDER.slice(0, 3 + tier)
-    : kind === "sticker"
-      ? [523.25, 659.25, 783.99, 1046.5, 1318.5]
-      : kind === "shiny"
-        ? [659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093]
-        : kind === "flee"
-          ? [392, 293.66]
-          : kind === "click"
-            ? [987.77]
-            : kind === "step"
-              ? [659.25, 783.99, 1046.5]
-            : kind === "flash"
-              ? [1318.5] // かみなりジムでブロックが出た合図
-              : [330, 220];
-
-  notes.forEach((freq, index) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.type = kind === "try" ? "sawtooth" : "triangle";
-    osc.frequency.value = freq;
-    const at = ctx.currentTime + index * 0.09;
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(kind === "try" ? 0.12 : 0.16, at + 0.02);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.22);
-    osc.start(at);
-    osc.stop(at + 0.24);
-  });
+// 「なぞが とけた！」ジングル。鳴っている長さ（秒）を返す
+function playSolvedJingle(delay = 0) {
+  return soundEngine.playSolved(delay);
 }
 
 // レジの「じゃららん」のあとに、余韻の長い「チーン」を鳴らす。
 function playCashRegisterSound() {
-  const AudioContext = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContext) return;
-
-  const ctx = new AudioContext();
-  const start = ctx.currentTime;
-  const jingle = [659.25, 783.99, 987.77, 1318.5];
-
-  jingle.forEach((frequency, index) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = index % 2 === 0 ? "triangle" : "square";
-    osc.frequency.value = frequency;
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    const at = start + index * 0.075;
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(0.11, at + 0.012);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.14);
-    osc.start(at);
-    osc.stop(at + 0.16);
-  });
-
-  [1760, 2637].forEach((frequency, index) => {
-    const bell = ctx.createOscillator();
-    const gain = ctx.createGain();
-    bell.type = "sine";
-    bell.frequency.value = frequency;
-    bell.connect(gain);
-    gain.connect(ctx.destination);
-    const at = start + 0.42;
-    gain.gain.setValueAtTime(0.0001, at);
-    gain.gain.exponentialRampToValueAtTime(index === 0 ? 0.22 : 0.08, at + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.95);
-    bell.start(at);
-    bell.stop(at + 1);
-  });
-
-  setTimeout(() => ctx.close().catch(() => {}), 1500);
+  soundEngine.playCashRegister();
 }
+
+// iPad / iPhone の Safari は、さいしょの タップの中で音を ひらかないと鳴らない
+const AUDIO_UNLOCK_EVENTS = ["pointerdown", "touchend", "keydown"];
+function unlockAudio() {
+  if (!soundEngine.unlock()) return;
+  AUDIO_UNLOCK_EVENTS.forEach((type) => window.removeEventListener(type, unlockAudio, true));
+}
+AUDIO_UNLOCK_EVENTS.forEach((type) => window.addEventListener(type, unlockAudio, true));
 
 function praiseText() {
   const base = pick(PRAISES);
@@ -3250,10 +3193,10 @@ function renderSimpleComparison(problem) {
       `<span class="${changedA ? "is-arrow" : ""}">${changedA ? "↓" : ""}</span><span></span><span class="${changedB ? "is-arrow" : ""}">${changedB ? "↓" : ""}</span><span></span><span class="is-arrow">↓</span>` +
       `<span class="${changedA ? "is-after" : ""}">${problem.a}</span><span>＋</span><span class="${changedB ? "is-after" : ""}">${problem.b}</span><span>＝</span><span class="is-after">9</span>` +
     `</div>` +
-    `<p><strong>${beforePart} → ${afterPart}</strong> に 1つ へったから、<br>こたえも <strong>10 → 9</strong> に 1つ へったね。</p>`;
+    `<p><strong>${beforePart} → ${afterPart}</strong> に ひとつ へったから、<br>こたえも <strong>10 → 9</strong> に ひとつ へったね。</p>`;
   els.simpleCompare.setAttribute(
     "aria-label",
-    `${before.a}たす${before.b}は10。${problem.a}たす${problem.b}は9。${beforePart}から${afterPart}に1つへったから、こたえも10から9に1つへったね。`
+    `${before.a}たす${before.b}は10。${problem.a}たす${problem.b}は9。${beforePart}から${afterPart}にひとつへったから、こたえも10から9にひとつへったね。`
   );
   els.simpleCompare.classList.remove("is-hidden");
 }

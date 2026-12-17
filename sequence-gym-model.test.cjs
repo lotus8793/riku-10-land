@@ -189,6 +189,8 @@ const sample = (id, count = 300, seed = 21) => {
 };
 const fill = (q, map) => q.values.map((v, i) => (i in map ? map[i] : v));
 const KANJI = /[一-鿿]/;
+// 「1つ」「2つ」は こどもが よめない（いちつ？）ので、ひとつ・ふたつ と かく
+const DIGIT_TSU = /[0-9０-９]つ/;
 
 test("new kinds of problems are spread over every level", () => {
   const byLevel = {};
@@ -288,7 +290,7 @@ test("hints: the frame shows a whole visible unit, colour bands follow the unit,
     for (let n = 0; n < 60; n += 1) {
       const q = M.createQuestion({ ...M.DEFAULTS, mode: "manual", types: [type.id] }, M.normalizeProgress({ level: 5 }), random);
       const plan = M.hintPlan(q);
-      for (const text of [plan.text1, plan.text2, q.explain, q.hint]) assert(text && !KANJI.test(text), `${type.id}: ${text}`);
+      for (const text of [plan.text1, plan.text2, q.explain, q.hint]) assert(text && !KANJI.test(text) && !DIGIT_TSU.test(text), `${type.id}: ${text}`);
       if (q.format === "rows") {
         assert.equal(plan.rows.length, q.rows.length);
         continue;
@@ -349,4 +351,14 @@ test("review answers update the type record but never the streak or the level", 
   const wrong = M.recordResult(before, M.DEFAULTS, "pickRow", false, false, true);
   assert.equal(wrong.progress.streak, 5);
   assert.equal(wrong.progress.types.pickRow.miss, 1);
+});
+
+test("child-facing strings in the sequence gym screen write ひとつ/ふたつ, not 1つ/2つ", () => {
+  const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "sequence-gym.js"), "utf8");
+  const lines = source.split("\n").filter((line) => !line.trim().startsWith("//"));
+  const strings = lines.join("\n").match(/"[^"\n]*"|`[^`]*`/g) || [];
+  assert(strings.length > 50);
+  assert.deepEqual(strings.filter((text) => DIGIT_TSU.test(text)), []);
+  assert(!DIGIT_TSU.test("ひとつ ふたつ"));
+  assert(DIGIT_TSU.test("1つ えらぼう"));
 });
