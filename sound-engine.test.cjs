@@ -10,9 +10,10 @@ function fakeWindow({ state = "running" } = {}) {
     constructor() { log.created += 1; this.state = state; this.currentTime = 0; this.destination = {}; }
     resume() { log.resumed += 1; this.state = "running"; return Promise.resolve(); }
     createDynamicsCompressor() { return { threshold: {}, ratio: {}, connect() {} }; }
+    createDelay() { log.delays = (log.delays || 0) + 1; return { delayTime: { value: 0 }, connect() {} }; }
     createGain() { return { gain: { value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
     createOscillator() {
-      const osc = { type: "", frequency: { value: 0 }, connect() {}, stop() {}, start: (at) => log.notes.push({ freq: osc.frequency.value, at, type: osc.type }) };
+      const osc = { type: "", frequency: { value: 0 }, detune: { value: 0 }, connect() {}, stop() {}, start: (at) => log.notes.push({ freq: osc.frequency.value, at, type: osc.type, detune: osc.detune.value }) };
       return osc;
     }
     createBuffer() { log.buffers += 1; return {}; }
@@ -59,38 +60,46 @@ test("a closed context is replaced, and no AudioContext means silence without er
 
 const semitones = (a, b) => Math.round(12 * Math.log2(b / a));
 
-test("the solved jingle goes down (mysterious diminished steps), then up, and lands on a bright major chord within 1-2 seconds", () => {
+test("the solved jingle opens mysteriously, then runs up and lands on a bright major chord within 1-2 seconds", () => {
   const plan = solvedPlan();
-  const melody = plan.filter((n) => n.dur < .3);
-  const chord = plan.filter((n) => n.dur >= .3 && n.type === "square");
-  const freqs = melody.map((n) => n.freq);
-  // いちど さがって、それから あがる
+  const mystery = plan.filter((n) => n.role === "mystery");
+  const rise = plan.filter((n) => n.role === "rise");
+  const chord = plan.filter((n) => n.role === "chord");
+  // ふしぎな でだし：調の はっきりしない 全音音階で くだる
+  assert(mystery.length >= 4);
+  mystery.forEach((n, i) => { if (i) assert.equal(semitones(mystery[i - 1].freq, n.freq), -2); });
+  // ゆっくりめで、音が のこって かさなる（つぎの音が はじまっても まだ鳴っている）
+  mystery.forEach((n, i) => { if (i) { assert(n.start - mystery[i - 1].start >= .1); assert(mystery[i - 1].start + mystery[i - 1].dur > n.start); } });
+  // 2つの音を ずらして かさねる・ビブラート・こだま
+  assert(mystery.every((n) => n.layers.length >= 2 && Math.max(...n.layers) - Math.min(...n.layers) >= 10 && n.vibrato.depth > 0 && n.echo));
+  // あとは はやく かけあがって、きっぱり きまる（ゆれ・こだまは かけない）
+  assert(rise.every((n, i) => !n.layers && !n.vibrato && !n.echo && (!i || (n.freq > rise[i - 1].freq && n.start - rise[i - 1].start <= .08))));
+  const freqs = [...mystery, ...rise].map((n) => n.freq);
   const low = freqs.indexOf(Math.min(...freqs));
-  assert(low > 0 && low < freqs.length - 1);
-  freqs.forEach((f, i) => { if (i && i <= low) assert(f < freqs[i - 1]); if (i > low) assert(f > freqs[i - 1]); });
+  assert.equal(low, mystery.length - 1, "goes down first, then up");
   assert(freqs[freqs.length - 1] > freqs[0], "ends higher than it starts");
-  // くだりは 減七の和音（3はんおんずつ）で ふしぎな ひびき
-  for (let i = 1; i <= low; i += 1) assert.equal(semitones(freqs[i - 1], freqs[i]), -3);
-  // ファミコンふうの 矩形波・16分音符くらいの はやさ
-  assert(melody.every((n) => n.type === "square"));
-  melody.forEach((n, i) => { if (i) assert(n.start - melody[i - 1].start <= .1); });
-  // さいごは 長和音（ね・3ど・5ど）で、メロディの さいごの音が ね
+  // ファミコンふうの 矩形波
+  assert([...mystery, ...rise, ...chord].every((n) => n.type === "square"));
   const [root, third, fifth] = chord.map((n) => n.freq).sort((a, b) => a - b);
   assert.equal(semitones(root, third), 4);
   assert.equal(semitones(root, fifth), 7);
   assert.equal(root, freqs[freqs.length - 1]);
-  assert(chord.every((n) => n.start > melody[melody.length - 1].start));
-  assert(plan.some((n) => n.type === "sine" && n.freq > fifth), "short sparkle on top");
+  assert(chord.every((n) => n.start > rise[rise.length - 1].start));
+  assert(plan.some((n) => n.role === "sparkle" && n.freq > fifth), "short sparkle on top");
   const length = Math.max(...plan.map((n) => n.start + n.dur));
   assert(length >= 1 && length <= 2, `length ${length}`);
-  const { win } = fakeWindow();
+  const { win, log } = fakeWindow();
   assert.equal(createSoundEngine(win).playSolved(), length);
+  // かさねた音は ほんとうに ずれて 鳴る
+  const opening = log.notes.filter((n) => n.freq === mystery[0].freq && n.type === "square");
+  assert.deepEqual(opening.map((n) => n.detune).sort((a, b) => a - b), [...mystery[0].layers].sort((a, b) => a - b));
+  assert.equal(log.delays, 1, "one echo per AudioContext");
 });
 
 test("the jingle does not trace a well-known game's secret-found melody", () => {
   // よく知られた「なぞを といた」音の 音程の ならび（半音）。2つ続けて おなじ うごきに ならないこと
   const reference = [-1, -3, -6, -1, 8, 4, 4];
-  const freqs = solvedPlan().filter((n) => n.dur < .3).map((n) => n.freq);
+  const freqs = solvedPlan().filter((n) => n.role === "mystery" || n.role === "rise").map((n) => n.freq);
   const mine = freqs.slice(1).map((f, i) => semitones(freqs[i], f));
   for (let i = 0; i + 1 < mine.length; i += 1) {
     for (let j = 0; j + 1 < reference.length; j += 1) {

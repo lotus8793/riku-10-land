@@ -1,4 +1,4 @@
-const CACHE = "riku10-v2-149";
+const CACHE = "riku10-v2-150";
 const ASSETS = [
   "./",
   "./index.html",
