@@ -4,45 +4,80 @@
   const M = SequenceGymModel;
   const $ = (id) => document.getElementById(`sequence-${id}`);
   const input = (id) => document.getElementById(`set-sequence-${id}`);
-  const WORD = { up: "うえ", down: "した", right: "みぎ", left: "ひだり", circle: "まる", triangle: "さんかく", diamond: "ひしがた", star: "ほし", heart: "ハート", dot: "くろまる" };
   const PROGRESS_KEY = "riku10v2-sequence-progress";
   const MAX_DIGITS = 2;
+  const MAX_TRIES = 3; // 3かい まちがえたら、まとまりを あてはめて こたえを みせる
+  const STEP_MS = 520;
+  const INSTRUCTION = {
+    fill: "すうじや かたちが、ある じゅんばんで ならんでいるよ。<br>あいている ところには、なにが はいるかな？",
+    choose: "やくそくどおりに ならんでいるよ。<br>□に はいるものを したから えらぼう。",
+    pair: "やくそくどおりに ならんでいるよ。<br>○と×に はいる くみあわせを えらぼう。",
+    pick: "やくそくどおりに ならんでいる れつを 1つ えらぼう。",
+    judge: "やくそくどおりの れつには ○、<br>ちがう れつには × を つけよう。"
+  };
   let question = null;
+  let plan = null;
   let answers = {};
+  let kept = new Set(); // まちがえたあとも のこす、あっていた ところ
   let active = null;
   let locked = true;
   let usedHint = false;
+  let hintLevel = 0;
+  let misses = 0;
+  let firstResult = null;
   let number = 0;
+  let timers = [];
+  let revealing = false; // こたえを 1つずつ みせている あいだ
   let progress = M.normalizeProgress();
   try { progress = M.normalizeProgress(JSON.parse(localStorage.getItem(PROGRESS_KEY) || "{}")); } catch {}
   const saveProgress = () => { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch {} };
 
-  const show = (value) => M.GLYPH[value] || (value ?? "");
-  const say = (value) => WORD[value] || value;
+  const isRows = () => question.format === "rows";
+  const reviewing = () => Boolean(question?.review);
+  const say = (value) => M.wordOf(value);
   const filled = (index) => answers[index] !== undefined && answers[index] !== "";
   const nextEmpty = (from) => {
     const order = [...question.blanks.filter((i) => i > from), ...question.blanks.filter((i) => i <= from)];
-    return order.find((i) => !filled(i)) ?? from;
+    return order.find((i) => !filled(i) && !kept.has(i)) ?? from;
   };
+  const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+
+  // すうじ・しるし・絵文字・●のカード を かく
+  function token(value) {
+    const count = M.dotCount(value);
+    if (count === null) return document.createTextNode(M.textOf(value));
+    const dots = document.createElement("span");
+    dots.className = "sequence-dots";
+    dots.style.setProperty("--dot-cols", count <= 4 ? 2 : 3);
+    for (let i = 0; i < count; i += 1) dots.append(document.createElement("i"));
+    return dots;
+  }
 
   function enter() {
-    state.dojo.started = false;
-    state.dojo.target = null;
-    state.weakness.started = false;
-    state.weakness.target = null;
-    number = 0;
-    next();
-    const tab = document.querySelector('[data-mode="sequence"]');
-    tab.parentElement.scrollLeft = tab.offsetLeft - tab.parentElement.offsetLeft - (tab.parentElement.clientWidth - tab.clientWidth) / 2;
+    const session = state.dojo.started ? state.dojo : state.weakness.started ? state.weakness : null;
+    let preset = null;
+    if (session?.target?.mode === "sequence") {
+      preset = M.bankGet(localStorage, session.target.key);
+      session.target = null;
+    }
+    if (!session) {
+      state.dojo.target = null;
+      state.weakness.target = null;
+      number = 0;
+      const tab = document.querySelector('[data-mode="sequence"]');
+      tab.parentElement.scrollLeft = tab.offsetLeft - tab.parentElement.offsetLeft - (tab.parentElement.clientWidth - tab.clientWidth) / 2;
+    }
+    next(preset);
   }
 
   function renderLevel() {
     const auto = SETTINGS.sequenceGym.mode === "auto";
-    $("level").textContent = auto ? `レベル${progress.level}` : "えらんだ もんだい";
+    $("level").textContent = reviewing() ? "ふくしゅう" : auto ? `レベル${progress.level}` : "えらんだ もんだい";
     const stars = $("stars");
     stars.replaceChildren();
-    stars.classList.toggle("is-hidden", !auto);
-    if (!auto) return;
+    stars.classList.toggle("is-hidden", !auto || reviewing());
+    if (!auto || reviewing()) return;
     if (progress.level >= M.MAX_LEVEL) {
       stars.textContent = "さいこうレベル！";
       stars.setAttribute("aria-label", "さいこうレベル");
@@ -57,20 +92,32 @@
     stars.setAttribute("aria-label", `つぎの レベルまで あと${M.LEVEL_UP_STREAK - progress.streak}もん れんぞく せいかい`);
   }
 
-  function next() {
+  function next(preset = null) {
     if (state.activeMode !== "sequence") return;
+    clearTimers();
+    revealing = false;
     const previous = question;
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      question = M.createQuestion(SETTINGS.sequenceGym, progress, Math.random, previous?.type);
-      if (question.values.join(",") !== previous?.values.join(",")) break;
+    if (preset) question = preset;
+    else {
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        question = M.createQuestion(SETTINGS.sequenceGym, progress, Math.random, previous?.type);
+        if (M.keyOf(question) !== (previous && M.keyOf(previous))) break;
+      }
     }
+    plan = M.hintPlan(question);
     number += 1;
     locked = false;
     usedHint = false;
+    hintLevel = 0;
+    misses = 0;
+    firstResult = null;
     answers = {};
-    active = question.blanks[0];
+    kept = new Set();
+    active = question.blanks[0] ?? null;
+    state.questionAt.sequence = Date.now();
     $("round").textContent = `${number}もんめ`;
     renderLevel();
+    $("instruction").innerHTML = INSTRUCTION[isRows() ? question.rowMode : question.format || "fill"];
     $("board").classList.remove("is-answered");
     $("review").classList.add("is-hidden");
     $("check").classList.remove("is-hidden");
@@ -78,18 +125,41 @@
     $("feedback").className = "sequence-feedback";
     $("new").classList.toggle("is-hidden", !question.isNew);
     $("hint").classList.add("is-hidden");
+    $("hint-button").textContent = "ヒントを みる";
     $("hint-button").classList.remove("is-hidden");
     // はじめて出る きまりは、ヒントを さいしょから 見せる（れんぞく せいかいには かぞえない）
-    if (question.isNew) openHint();
-    $("strip").style.setProperty("--sequence-cells", question.values.length);
+    if (question.isNew) showHint(1);
     renderPad();
     render();
     renderMissionCaps();
   }
 
+  /* ---------- こたえの ボタン ---------- */
   function renderPad() {
     const pad = $("pad");
     pad.replaceChildren();
+    pad.className = "sequence-pad";
+    if (isRows()) return;
+    if (question.input === "pair") {
+      pad.classList.add("is-pair");
+      question.choices.forEach((pair) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "sequence-key sequence-pair-card";
+        const labels = question.blanks.map((i) => question.labels[i]);
+        pair.forEach((value, k) => {
+          const line = document.createElement("span");
+          const mark = document.createElement("b");
+          mark.textContent = labels[k];
+          line.append(mark, token(value));
+          button.append(line);
+        });
+        button.setAttribute("aria-label", pair.map((value, k) => `${labels[k] === "○" ? "まる" : "ばつ"}は ${say(value)}`).join("、"));
+        button.addEventListener("click", () => press(pair));
+        pad.append(button);
+      });
+      return;
+    }
     const picking = question.input === "pick";
     pad.classList.toggle("is-pick", picking);
     pad.style.setProperty("--sequence-keys", picking ? question.choices.length : 5);
@@ -103,7 +173,7 @@
         button.textContent = "けす";
         button.setAttribute("aria-label", "1もじ けす");
       } else {
-        button.textContent = show(key);
+        button.append(token(key));
         if (picking) button.setAttribute("aria-label", say(key));
       }
       button.addEventListener("click", () => press(key));
@@ -112,8 +182,12 @@
   }
 
   function press(key) {
-    if (locked || active === null) return;
-    if (question.input === "pick") {
+    if (locked) return;
+    if (question.input === "pair") {
+      question.blanks.forEach((index, k) => { answers[index] = key[k]; });
+    } else if (active === null || kept.has(active)) {
+      return;
+    } else if (question.input === "pick") {
       answers[active] = key;
       active = nextEmpty(active);
     } else if (key === "back") {
@@ -128,17 +202,57 @@
     render();
   }
 
+  /* ---------- ならびの ひょうじ ---------- */
+  // ヒントの わく（1だんめ）・いろの まとまり（2だんめ）を マスに つける
+  function decorate(cell, index, cellPlan, level, cols = Infinity) {
+    const frame = cellPlan.frame || [];
+    if (level >= 1 && frame.includes(index)) {
+      cell.classList.add("is-frame");
+      // 2だんに おった ときは、だんの はしでも わくを とじる
+      if (!frame.includes(index - 1) || index % cols === 0) cell.classList.add("is-frame-start");
+      if (!frame.includes(index + 1) || index % cols === cols - 1) cell.classList.add("is-frame-end");
+    }
+    const bands = cellPlan.bands;
+    if (bands && (level >= 2 || (level >= 1 && cellPlan.lines)) && bands[index] >= 0) {
+      cell.classList.add(bands[index] % 2 ? "is-band-b" : "is-band-a");
+    }
+  }
+
   function render() {
+    if (isRows()) renderRows();
+    else renderStrip();
+    const complete = isRows()
+      ? question.rowMode === "pick" ? answers.row !== undefined : question.rows.every((_, i) => answers[i] !== undefined)
+      : question.blanks.every((i) => filled(i));
+    $("check").disabled = locked || !complete;
+    $("pad").querySelectorAll("button").forEach((button) => { button.disabled = locked; });
+    $("pad").classList.toggle("is-hidden", locked || isRows());
+    $("status").classList.toggle("is-hidden", locked);
+    $("status").textContent = locked ? "" : complete
+      ? "できたら、こたえあわせ！"
+      : isRows() ? "れつを よく みて えらんでね。" : question.blanks.length > 1 && question.input !== "pair" ? "あいている ところを タップして えらべるよ。" : "したの ボタンから えらんでね。";
+  }
+
+  function renderStrip() {
     const strip = $("strip");
+    strip.classList.remove("is-hidden");
+    $("rows").classList.add("is-hidden");
+    $("rows").replaceChildren();
     strip.replaceChildren();
-    const grade = locked ? M.grade(question, answers) : null;
+    const n = question.values.length;
+    const cols = n > 10 ? Math.ceil(n / 2) : n;
+    strip.style.setProperty("--sequence-cells", cols);
+    strip.classList.toggle("is-wrapped", n > 10);
+    const result = locked && !revealing ? M.grade(question, answers) : null;
     question.values.forEach((value, index) => {
       const cell = document.createElement("div");
       cell.className = "sequence-cell";
-      if (question.input === "pick") cell.classList.add("is-symbol");
+      cell.dataset.index = index;
+      if (question.input !== "number") cell.classList.add("is-symbol");
+      decorate(cell, index, plan, hintLevel, cols);
       strip.append(cell);
       if (!question.blanks.includes(index)) {
-        cell.textContent = show(value);
+        cell.append(token(value));
         cell.setAttribute("aria-label", say(value));
         return;
       }
@@ -146,38 +260,257 @@
       slot.type = "button";
       slot.className = "sequence-slot";
       cell.append(slot);
-      const result = grade?.results.find((r) => r.index === index);
-      if (result) {
-        slot.classList.add(result.correct ? "is-correct" : "is-wrong");
-        const right = document.createElement("span");
-        right.textContent = show(value);
-        slot.append(right);
-        if (!result.correct) {
+      const mark = question.labels?.[index];
+      if (mark) slot.dataset.mark = mark;
+      const shown = result || kept.has(index);
+      if (shown) {
+        const right = result ? result.results.find((r) => r.index === index)?.correct : true;
+        slot.classList.add(right && firstResult !== false ? "is-correct" : right ? "is-fixed" : "is-wrong");
+        slot.append(token(value));
+        if (result && !right) {
           const given = document.createElement("span");
           given.className = "sequence-slot-given";
-          given.textContent = filled(index) ? show(answers[index]) : "?";
+          given.textContent = filled(index) ? M.textOf(answers[index]) : "?";
           slot.append(given);
         }
-        slot.setAttribute("aria-label", `こたえは ${say(value)}${result.correct ? "、せいかい" : ""}`);
+        slot.setAttribute("aria-label", `こたえは ${say(value)}`);
         slot.disabled = true;
         return;
       }
-      slot.textContent = filled(index) ? show(answers[index]) : "";
-      slot.classList.toggle("is-active", index === active);
+      if (revealing) slot.disabled = true;
+      if (filled(index)) slot.append(token(answers[index]));
+      else if (mark) slot.textContent = mark;
+      slot.classList.toggle("is-active", index === active && question.input !== "pair");
       slot.setAttribute("aria-pressed", String(index === active));
-      slot.setAttribute("aria-label", `${index + 1}ばんめの あいている ところ${filled(index) ? `、いまは ${say(answers[index])}` : ""}`);
+      slot.setAttribute("aria-label", `${mark ? `${mark === "○" ? "まる" : "ばつ"}の ` : ""}あいている ところ${filled(index) ? `、いまは ${say(answers[index])}` : ""}`);
       slot.addEventListener("click", () => {
         if (locked) return;
         active = index;
         render();
       });
     });
-    const complete = question.blanks.every(filled);
-    $("check").disabled = locked || !complete;
-    $("pad").querySelectorAll("button").forEach((button) => { button.disabled = locked; });
-    $("pad").classList.toggle("is-hidden", locked);
-    $("status").classList.toggle("is-hidden", locked);
-    $("status").textContent = locked ? "" : complete ? "ぜんぶ うまったら、こたえあわせ！" : "あいている ところを タップして えらべるよ。";
+  }
+
+  function renderRows() {
+    $("strip").classList.add("is-hidden");
+    $("strip").replaceChildren();
+    const holder = $("rows");
+    holder.classList.remove("is-hidden");
+    holder.replaceChildren();
+    const result = locked ? M.grade(question, answers) : null;
+    question.rows.forEach((row, r) => {
+      const wrap = document.createElement("div");
+      wrap.className = "sequence-row";
+      const picked = question.rowMode === "pick" && answers.row === r;
+      const strip = document.createElement(question.rowMode === "pick" ? "button" : "div");
+      strip.className = "sequence-strip sequence-row-strip";
+      strip.style.setProperty("--sequence-cells", row.values.length);
+      if (question.rowMode === "pick") {
+        strip.type = "button";
+        strip.setAttribute("aria-pressed", String(picked));
+        strip.setAttribute("aria-label", `${r + 1}ばんめの れつ`);
+        strip.classList.toggle("is-picked", picked);
+        strip.disabled = locked;
+        strip.addEventListener("click", () => {
+          if (locked) return;
+          answers.row = r;
+          render();
+        });
+      }
+      row.values.forEach((value, index) => {
+        const cell = document.createElement("span");
+        cell.className = "sequence-cell is-symbol";
+        decorate(cell, index, plan.rows[r], hintLevel);
+        if (locked && index === row.broken) cell.classList.add("is-broken");
+        cell.append(token(value));
+        strip.append(cell);
+      });
+      wrap.append(strip);
+      if (question.rowMode === "judge") {
+        const marks = document.createElement("div");
+        marks.className = "sequence-judge";
+        for (const [value, text, word] of [[true, "○", "まる"], [false, "×", "ばつ"]]) {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "sequence-judge-button";
+          button.textContent = text;
+          button.setAttribute("aria-label", `${r + 1}ばんめの れつに ${word}`);
+          button.setAttribute("aria-pressed", String(answers[r] === value));
+          button.disabled = locked;
+          button.addEventListener("click", () => {
+            if (locked) return;
+            answers[r] = value;
+            render();
+          });
+          marks.append(button);
+        }
+        wrap.append(marks);
+      }
+      if (result) {
+        const verdict = document.createElement("span");
+        verdict.className = `sequence-row-verdict ${row.ok ? "is-ok" : "is-ng"}`;
+        verdict.textContent = row.ok ? "○ やくそくどおり" : "× ここが ちがう";
+        wrap.append(verdict);
+      }
+      holder.append(wrap);
+    });
+  }
+
+  /* ---------- ヒント ---------- */
+  function showHint(level) {
+    hintLevel = Math.max(hintLevel, Math.min(2, level));
+    usedHint = true;
+    const texts = [plan.text1, hintLevel >= 2 ? plan.text2 : ""].filter(Boolean);
+    $("hint").textContent = `ヒント… ${texts.join(" ")}`;
+    $("hint").classList.remove("is-hidden");
+    $("hint-button").textContent = "もっと ヒント";
+    $("hint-button").classList.toggle("is-hidden", hintLevel >= 2);
+  }
+
+  // 1かいめの こたえあわせの けっかを、ほかの ジムと おなじ きろく・ふくしゅうに いれる
+  function recordFirst(correct) {
+    const key = M.keyOf(question);
+    if (!correct) M.bankPut(localStorage, question);
+    const result = M.recordResult(progress, SETTINGS.sequenceGym, question.type, correct, usedHint, reviewing());
+    progress = result.progress;
+    saveProgress();
+    recordExternalAnswer("sequence", key, correct);
+    if (correct) {
+      registerCorrect("sequence");
+      if (state.dojo.started) queueMasterBallCelebration();
+    } else {
+      registerWrong("sequence");
+    }
+    renderStats();
+    return result.levelUp;
+  }
+
+  function check() {
+    if (locked || state.activeMode !== "sequence" || $("check").disabled) return;
+    const grade = M.grade(question, answers);
+    let levelUp = false;
+    if (firstResult === null) {
+      firstResult = grade.correct;
+      levelUp = recordFirst(grade.correct);
+    }
+    if (grade.correct) {
+      finish(firstResult ? "first" : "retry", levelUp);
+      return;
+    }
+    misses += 1;
+    playTone("try");
+    if (misses >= MAX_TRIES) {
+      reveal();
+      return;
+    }
+    // あっていた ところは のこし、ちがう ところだけ やりなおす
+    if (isRows()) {
+      if (question.rowMode === "pick") delete answers.row;
+      else grade.results.forEach((r) => { if (!r.correct) delete answers[r.row]; });
+    } else if (question.input === "pair" || question.format === "choose") {
+      answers = {};
+    } else {
+      grade.results.forEach((r) => {
+        if (r.correct) kept.add(r.index);
+        else delete answers[r.index];
+      });
+      active = question.blanks.find((i) => !kept.has(i)) ?? null;
+    }
+    showHint(misses);
+    $("feedback").className = "sequence-feedback is-miss";
+    $("feedback").textContent = misses === 1
+      ? "おしい！ わくの なかを よく みて、もういちど やってみよう！"
+      : "もうすこし！ おなじ いろの まとまりを くらべて みてね。もういちど！";
+    $("strip").classList.remove("is-shake");
+    void $("strip").offsetWidth;
+    $("strip").classList.add("is-shake");
+    renderLevel();
+    render();
+  }
+
+  // 3かい まちがえたら、まとまりを 1つずつ あてはめて こたえを みせる
+  function reveal() {
+    locked = true;
+    revealing = true;
+    hintLevel = 2;
+    $("hint").classList.add("is-hidden");
+    $("hint-button").classList.add("is-hidden");
+    $("check").classList.add("is-hidden");
+    $("feedback").className = "sequence-feedback is-miss";
+    $("feedback").textContent = "いっしょに みてみよう。まとまりを 1つずつ あてはめるよ。";
+    renderLevel();
+    if (isRows()) {
+      answers = question.rowMode === "pick" ? { row: question.rows.findIndex((r) => r.ok) } : Object.fromEntries(question.rows.map((r, i) => [i, r.ok]));
+      render();
+      finish("reveal");
+      return;
+    }
+    answers = {};
+    question.blanks.forEach((i) => { if (kept.has(i)) answers[i] = question.values[i]; });
+    render();
+    const cells = [...$("strip").children];
+    const bands = plan.bands || question.values.map((_, i) => i);
+    const groups = [...new Set(bands)].sort((a, b) => a - b);
+    if (reducedMotion()) {
+      question.blanks.forEach((i) => { answers[i] = question.values[i]; });
+      render();
+      finish("reveal");
+      return;
+    }
+    groups.forEach((group, step) => {
+      timers.push(setTimeout(() => {
+        cells.forEach((cell, i) => cell.classList.toggle("is-step", bands[i] === group));
+        question.blanks.forEach((i) => {
+          if (bands[i] !== group) return;
+          const slot = cells[i].querySelector(".sequence-slot");
+          slot.replaceChildren(token(question.values[i]));
+          slot.classList.add("is-revealed");
+        });
+      }, step * STEP_MS));
+    });
+    timers.push(setTimeout(() => {
+      question.blanks.forEach((i) => { answers[i] = question.values[i]; });
+      finish("reveal");
+    }, groups.length * STEP_MS + 200));
+  }
+
+  function finish(kind, levelUp = false) {
+    locked = true;
+    revealing = false;
+    hintLevel = Math.max(hintLevel, 2);
+    if (kind === "reveal") firstResult = false;
+    render();
+    renderLevel();
+    $("check").classList.add("is-hidden");
+    $("hint-button").classList.add("is-hidden");
+    $("hint").classList.add("is-hidden");
+    $("new").classList.add("is-hidden");
+    let message;
+    if (kind === "first") {
+      message = question.isNew ? "せいかい！ あたらしい きまりも わかったね！" : "せいかい！ きまりを みつけたね！";
+      if (usedHint && !reviewing() && SETTINGS.sequenceGym.mode === "auto" && !question.isNew) message += " つぎは ヒントなしで ★を あつめよう！";
+      if (levelUp) message = `レベルアップ！ レベル${progress.level}に なったよ！ あたらしい きまりが でてくるよ！`;
+    } else if (kind === "retry") {
+      message = "できたね！ ヒントで きまりが わかったね。";
+    } else {
+      message = "こたえは これだよ。つぎは きっと できるよ！";
+    }
+    if (kind !== "first" && !reviewing()) message += " まちがえた もんだいは「ふくしゅう」に はいったよ。";
+    $("feedback").textContent = message;
+    $("feedback").className = `sequence-feedback ${kind === "reveal" ? "is-miss" : "is-good"}`;
+    $("feedback").classList.toggle("is-levelup", levelUp);
+    $("explanation").textContent = plan.text2;
+    renderChips();
+    $("review").classList.remove("is-hidden");
+    $("board").classList.add("is-answered");
+    if (levelUp) {
+      playTone("shiny");
+      if (typeof burstConfetti === "function") burstConfetti(40);
+    } else if (kind !== "reveal") {
+      playTone("good");
+      if (typeof burstConfetti === "function" && kind === "first") burstConfetti(14);
+    }
+    renderMissionCaps();
   }
 
   // 数が1列に ならぶ きまりは、となりとの ちがい（+2 など）を ならべて見せる
@@ -201,44 +534,12 @@
     });
   }
 
-  function openHint() {
-    usedHint = true;
-    $("hint").textContent = `ヒント… ${question.hint}`;
-    $("hint").classList.remove("is-hidden");
-    $("hint-button").classList.add("is-hidden");
-  }
-
-  function check() {
-    if (locked || state.activeMode !== "sequence" || !question.blanks.every(filled)) return;
-    locked = true;
-    const grade = M.grade(question, answers);
-    const result = M.recordResult(progress, SETTINGS.sequenceGym, question.type, grade.correct, usedHint);
-    progress = result.progress;
-    saveProgress();
-    render();
-    renderLevel();
-    $("check").classList.add("is-hidden");
-    $("hint-button").classList.add("is-hidden");
-    $("hint").classList.add("is-hidden");
-    $("new").classList.add("is-hidden");
-    let message = grade.correct ? "せいかい！ きまりを みつけたね！" : "おしい！ きまりを いっしょに みてみよう。";
-    if (grade.correct && question.isNew) message = "せいかい！ あたらしい きまりも わかったね！";
-    else if (grade.correct && usedHint && SETTINGS.sequenceGym.mode === "auto") message += " つぎは ヒントなしで ★を あつめよう！";
-    if (result.levelUp) message = `レベルアップ！ レベル${progress.level}に なったよ！ あたらしい きまりが でてくるよ！`;
-    $("feedback").textContent = message;
-    $("feedback").classList.add(grade.correct ? "is-good" : "is-miss");
-    $("feedback").classList.toggle("is-levelup", result.levelUp);
-    $("explanation").textContent = question.explain;
-    renderChips();
-    $("review").classList.remove("is-hidden");
-    $("board").classList.add("is-answered");
-    if (grade.correct) registerCorrect("sequence");
-    else registerWrong("sequence");
-    if (result.levelUp) {
-      playTone("shiny");
-      if (typeof burstConfetti === "function") burstConfetti(40);
-    } else playTone(grade.correct ? "good" : "try");
-    renderStats();
+  function goNext() {
+    if (!locked || state.activeMode !== "sequence") return;
+    clearTimers();
+    if (state.dojo.started) nextDojoQuestion();
+    else if (state.weakness.started) nextEndlessQuestion();
+    else next();
   }
 
   /* ---------- 設定（保護者向け） ---------- */
@@ -319,12 +620,12 @@
     saveSettings();
     renderSettings();
   });
-  $("hint-button").addEventListener("click", () => { if (!locked) openHint(); });
+  $("hint-button").addEventListener("click", () => { if (!locked) showHint(hintLevel + 1); render(); });
   $("check").addEventListener("click", check);
-  $("next").addEventListener("click", () => { if (locked && state.activeMode === "sequence") next(); });
+  $("next").addEventListener("click", goNext);
   // パソコンでは数字キー・矢印キー・Backspace・Enterでも答えられる
   document.addEventListener("keydown", (event) => {
-    if (state.activeMode !== "sequence" || locked || event.target.closest?.("input, select, textarea")) return;
+    if (state.activeMode !== "sequence" || locked || !question || event.target.closest?.("input, select, textarea")) return;
     const arrow = { ArrowUp: "up", ArrowDown: "down", ArrowRight: "right", ArrowLeft: "left" }[event.key];
     if (question.input === "pick" && arrow && question.choices.includes(arrow)) press(arrow);
     else if (question.input === "number" && /^[0-9]$/.test(event.key)) press(event.key);
@@ -333,7 +634,8 @@
     else return;
     event.preventDefault();
   });
-  window.sequenceGym = { enter, leave: () => { locked = true; }, renderSettings };
+  // current は いま出ている問題（ブラウザでの動作確認用）
+  window.sequenceGym = { enter, leave: () => { locked = true; revealing = false; clearTimers(); }, renderSettings, current: () => question };
   renderSettings();
   const openLinkedMode = () => { if (location.hash === "#sequence") switchMode("sequence"); };
   window.addEventListener("hashchange", openLinkedMode);

@@ -28,6 +28,8 @@ const RULES = {
   twoRulesHard: (v) => constantDiff(at(v, 0)) && diffs(at(v, 0))[0] > 0 && constantDiff(at(v, 1)) && diffs(at(v, 1))[0] < 0,
   diffUp: (v) => diffs(v).every((d, i) => d === i + 1)
 };
+// マスの数・あいているところを 自分で きめる種類（ステップワン「系列」の形式を参考にした問題）
+const OWN_SHAPE = new Set(["pickRow", "choose2", "judgeRows", "chooseFood", "pairFood", "chooseBugs", "dotCount", "chooseAnimals", "fillMany", "dotCount2", "longStrip", "pairMarks"]);
 const periodOf = (v) => {
   for (let p = 1; p <= v.length / 2; p += 1) if (v.every((x, i) => x === v[i % p])) return p;
   return 0;
@@ -46,6 +48,7 @@ test("every type follows its own rule, stays in range and is solvable", () => {
       for (let n = 0; n < 150; n += 1) {
         const q = M.generate(type.id, settings, random);
         if (!q) { assert(!M.available(type.id, settings) || type.id === "diffUp", type.id); continue; }
+        if (OWN_SHAPE.has(type.id)) break; // 「えらぶ」形式などは下の テストで たしかめる
         assert(q.values.length >= 6 && q.values.length <= settings.cells, type.id);
         if (q.input === "number") {
           const v = q.values.map(Number);
@@ -71,6 +74,7 @@ test("questions place the requested blanks where the rule is still visible", () 
     for (let n = 0; n < 400; n += 1) {
       const q = M.createQuestion({ ...M.DEFAULTS, blanks }, progress, random);
       assert.equal(new Set(q.blanks).size, q.blanks.length);
+      if (OWN_SHAPE.has(q.type)) { assert(q.format === "rows" ? q.blanks.length === 0 : q.blanks.length >= 1, q.type); continue; }
       assert(q.blanks.length >= 1 && q.blanks.length <= blanks);
       assert(M.solvable(q, q.blanks), `${q.type} ${q.values} ${q.blanks}`);
     }
@@ -176,4 +180,173 @@ test("old or corrupt saved data recover to usable questions", () => {
     const q = M.createQuestion(M.DEFAULTS, M.normalizeProgress({ level: 5 }), random);
     assert(M.solvable(q, q.blanks));
   }
+});
+
+/* ---------- ステップワン「系列」の形式を参考にした問題 ---------- */
+const sample = (id, count = 300, seed = 21) => {
+  const random = seeded(seed);
+  return Array.from({ length: count }, () => M.generate(id, M.DEFAULTS, random)).filter(Boolean);
+};
+const fill = (q, map) => q.values.map((v, i) => (i in map ? map[i] : v));
+const KANJI = /[一-鿿]/;
+
+test("new kinds of problems are spread over every level", () => {
+  const byLevel = {};
+  for (const id of OWN_SHAPE) {
+    const type = M.TYPES.find((t) => t.id === id);
+    assert(type, id);
+    byLevel[type.level] = (byLevel[type.level] || 0) + 1;
+    assert.equal(sample(id, 40).length, 40, `${id} should always be generated`);
+  }
+  for (const level of [1, 2, 3, 4, 5]) assert(byLevel[level] >= 2, `level ${level}`);
+});
+
+test("choose questions offer 2 or 4 options and exactly one of them fits the rule", () => {
+  for (const [id, count] of [["choose2", 2], ["chooseFood", 4], ["chooseBugs", 4], ["chooseAnimals", 4], ["dotCount", 4], ["dotCount2", 4]]) {
+    for (const q of sample(id)) {
+      assert.equal(q.format, "choose", id);
+      assert.equal(q.blanks.length, 1, id);
+      assert.equal(q.choices.length, count, id);
+      assert.equal(new Set(q.choices).size, count, id);
+      const [blank] = q.blanks;
+      const fitting = q.choices.filter((c) => M.followsRule(q, fill(q, { [blank]: c })));
+      assert.deepEqual(fitting, [q.values[blank]], `${id} ${q.values} ${q.choices}`);
+      assert(M.solvable(q, q.blanks), id);
+    }
+  }
+});
+
+test("pair questions have two blanks (○ and ×) and exactly one fitting combination of three", () => {
+  for (const id of ["pairFood", "pairMarks"]) {
+    for (const q of sample(id)) {
+      assert.equal(q.format, "pair");
+      assert.equal(q.blanks.length, 2);
+      assert.deepEqual(Object.values(q.labels).sort(), ["×", "○"].sort());
+      assert.equal(q.choices.length, 3);
+      assert.equal(new Set(q.choices.map((p) => p.join("|"))).size, 3);
+      const [b1, b2] = q.blanks;
+      const fitting = q.choices.filter(([x, y]) => M.followsRule(q, fill(q, { [b1]: x, [b2]: y })));
+      assert.deepEqual(fitting, [[q.values[b1], q.values[b2]]], `${id} ${q.values}`);
+      assert(M.solvable(q, q.blanks));
+      // ○ と × の 答えを いれかえた くみあわせは、ちがう ものなら かならず まぎれこませる
+      if (q.values[b1] !== q.values[b2]) assert(q.choices.some(([x, y]) => x === q.values[b2] && y === q.values[b1]));
+    }
+  }
+});
+
+test("row questions: the right rows repeat, the wrong rows break after an intact first unit", () => {
+  for (const id of ["pickRow", "judgeRows"]) {
+    for (const q of sample(id)) {
+      assert.equal(q.format, "rows");
+      const ok = q.rows.filter((r) => r.ok).length;
+      if (q.rowMode === "pick") assert.equal(ok, 1);
+      else assert(ok >= 1 && ok < q.rows.length);
+      for (const row of q.rows) {
+        assert.deepEqual(row.values.slice(0, row.period), row.unit);
+        assert.equal(periodOf(row.values) > 0, row.ok, `${id} ${row.values}`);
+        if (!row.ok) assert(row.broken >= row.period);
+      }
+      const right = q.rows.findIndex((r) => r.ok);
+      if (q.rowMode === "pick") {
+        assert(M.grade(q, { row: right }).correct);
+        assert.equal(M.grade(q, { row: (right + 1) % q.rows.length }).correct, false);
+      } else {
+        const answers = Object.fromEntries(q.rows.map((r, i) => [i, r.ok]));
+        assert(M.grade(q, answers).correct);
+        assert.equal(M.grade(q, { ...answers, 0: !answers[0] }).correct, false);
+        assert.equal(M.grade(q, {}).correct, false);
+      }
+    }
+  }
+});
+
+test("fill-many questions hide parts of the first and last units but keep one whole unit visible", () => {
+  for (const id of ["fillMany", "longStrip"]) {
+    for (const q of sample(id)) {
+      assert(q.blanks.length >= 4, id);
+      assert(periodOf(q.values) === q.check.period);
+      assert(M.solvable(q, q.blanks));
+      assert(q.blanks.every((i) => q.choices.includes(q.values[i])), id);
+      if (id === "fillMany") assert.deepEqual(q.blanks, [2, 3, 8, 9, 10]);
+    }
+  }
+});
+
+test("●-count cards change by the same number each time and stay between 1 and 10", () => {
+  for (const [id, step] of [["dotCount", 1], ["dotCount2", 2]]) {
+    for (const q of sample(id)) {
+      const counts = q.values.map(M.dotCount);
+      assert(counts.every((c) => c >= 1 && c <= 10));
+      assert(diffs(counts).every((d) => Math.abs(d) === step && d === counts[1] - counts[0]), `${id} ${counts}`);
+    }
+  }
+});
+
+test("hints: the frame shows a whole visible unit, colour bands follow the unit, and child text has no kanji", () => {
+  const random = seeded(17);
+  for (const type of M.TYPES) {
+    for (let n = 0; n < 60; n += 1) {
+      const q = M.createQuestion({ ...M.DEFAULTS, mode: "manual", types: [type.id] }, M.normalizeProgress({ level: 5 }), random);
+      const plan = M.hintPlan(q);
+      for (const text of [plan.text1, plan.text2, q.explain, q.hint]) assert(text && !KANJI.test(text), `${type.id}: ${text}`);
+      if (q.format === "rows") {
+        assert.equal(plan.rows.length, q.rows.length);
+        continue;
+      }
+      assert(plan.frame.every((i) => !q.blanks.includes(i)), `${type.id} frame covers a blank`);
+      if (q.check.kind === "cycle") {
+        const p = q.check.period;
+        assert.equal(plan.frame.length, p);
+        assert.equal(plan.bands.length, q.values.length);
+        // おなじ いろの まとまりの なかの おなじ ばしょは、おなじ もの
+        q.values.forEach((v, i) => q.values.forEach((w, j) => {
+          if (((i - plan.frame[0]) % p + p) % p === ((j - plan.frame[0]) % p + p) % p) assert.equal(v, w);
+        }));
+        assert(plan.text2.includes("じゅんばんで くりかえして"), plan.text2);
+      }
+    }
+  }
+});
+
+test("wrong answers are kept in the review bank and come back as the very same question", () => {
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) };
+  const random = seeded(29);
+  for (const type of M.TYPES) {
+    const q = M.createQuestion({ ...M.DEFAULTS, mode: "manual", types: [type.id] }, M.normalizeProgress({ level: 5 }), random);
+    const key = M.bankPut(storage, q, 1000);
+    assert.equal(key, M.keyOf(q));
+    const again = M.bankGet(storage, key);
+    assert(again && again.review && !again.isNew, type.id);
+    assert.equal(M.keyOf(again), key, `${type.id} key must be stable`);
+    for (const field of ["values", "blanks", "choices", "rows", "labels", "explain"]) assert.deepEqual(again[field], q[field], `${type.id} ${field}`);
+    if (q.format === "rows") {
+      const answers = q.rowMode === "pick" ? { row: q.rows.findIndex((r) => r.ok) } : Object.fromEntries(q.rows.map((r, i) => [i, r.ok]));
+      assert(M.grade(again, answers).correct);
+    } else {
+      const answers = Object.fromEntries(q.blanks.map((i) => [i, q.values[i]]));
+      assert(M.grade(again, answers).correct, type.id);
+      assert.equal(M.grade(again, {}).correct, false);
+      assert.deepEqual(M.hintPlan(again), M.hintPlan(q));
+    }
+    assert(M.describe(again).length > 0);
+  }
+  assert.equal(M.bankGet(storage, "nope.1"), null);
+  // いっぱいに なったら ふるい ものから けす
+  for (let i = 0; i < 200; i += 1) M.bankPut(storage, M.createQuestion(M.DEFAULTS, M.normalizeProgress({ level: 5 }), random), 2000 + i);
+  assert(Object.keys(M.bankRead(storage)).length <= 150);
+  const broken = { getItem: () => "{not json", setItem: () => { throw new Error("full"); } };
+  assert.deepEqual(M.bankRead(broken), {});
+  assert.doesNotThrow(() => M.bankPut(broken, M.createQuestion(M.DEFAULTS, M.normalizeProgress())));
+});
+
+test("review answers update the type record but never the streak or the level", () => {
+  const before = M.normalizeProgress({ level: 2, streak: 5 });
+  const right = M.recordResult(before, M.DEFAULTS, "pickRow", true, false, true);
+  assert.equal(right.levelUp, false);
+  assert.equal(right.progress.streak, 5);
+  assert.equal(right.progress.types.pickRow.c, 1);
+  const wrong = M.recordResult(before, M.DEFAULTS, "pickRow", false, false, true);
+  assert.equal(wrong.progress.streak, 5);
+  assert.equal(wrong.progress.types.pickRow.miss, 1);
 });

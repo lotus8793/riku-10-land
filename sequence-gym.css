@@ -62,6 +62,50 @@ body[data-active-mode="sequence"] .mission-legend { display: none; }
 .sequence-feedback.is-levelup { width: fit-content; margin: 12px auto 0; padding: 8px 16px; border-radius: 14px; background: #fff3c4; color: #9a6a12; font-size: 15px; animation: sequence-pop .5s ease-out; }
 @keyframes sequence-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .sequence-feedback.is-levelup { animation: none; } }
+
+/* 12マスより ながい れつは 2だんに おる */
+.sequence-strip.is-wrapped { gap: 2px; background: #4f6a3d; }
+.sequence-strip.is-wrapped .sequence-cell { border-left: 0; background: #cfe3b6; }
+/* ヒント1：まとまりを かこむ わく */
+.sequence-cell.is-frame { --fl: 0px; --fr: 0px; background: #fff3c4; box-shadow: inset var(--fl) 0 0 #e09a1f, inset calc(-1 * var(--fr)) 0 0 #e09a1f, inset 0 4px 0 #e09a1f, inset 0 -4px 0 #e09a1f; }
+.sequence-cell.is-frame-start { --fl: 4px; }
+.sequence-cell.is-frame-end { --fr: 4px; }
+/* ヒント2：まとまりごとに いろを ぬる */
+.sequence-cell.is-band-a { background: #dcecff; }
+.sequence-cell.is-band-b { background: #ffe3cc; }
+.sequence-cell.is-band-a.is-frame, .sequence-cell.is-band-b.is-frame { background-image: linear-gradient(#fff3c466, #fff3c466); }
+/* こたえを みせる：まとまりを 1つずつ あてはめる */
+.sequence-cell { transition: transform .2s ease, filter .2s ease; }
+.sequence-cell.is-step { transform: translateY(-5px); filter: brightness(1.06) saturate(1.3); box-shadow: inset 0 -5px 0 #e09a1f; }
+.sequence-slot.is-revealed { border: 3px solid #e09a1f; background: #fff6d8; color: #8a5a10; animation: sequence-pop .4s ease-out; }
+.sequence-slot.is-fixed { border: 3px solid #e09a1f; background: #fff6d8; color: #8a5a10; }
+.sequence-slot[data-mark]:not(:disabled) { color: #9aa58a; font-size: .8em; }
+.sequence-strip.is-shake { animation: sequence-shake .35s ease; }
+@keyframes sequence-shake { 0%, 100% { transform: none; } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+@media (prefers-reduced-motion: reduce) { .sequence-strip.is-shake, .sequence-slot.is-revealed { animation: none; } .sequence-cell.is-step { transform: none; } }
+/* ●の かずの カード */
+.sequence-dots { display: inline-grid; grid-template-columns: repeat(var(--dot-cols, 2), .26em); gap: .08em; justify-content: center; }
+.sequence-dots i { width: .26em; height: .26em; border-radius: 50%; background: currentColor; }
+.sequence-key .sequence-dots { font-size: 1.15em; }
+/* れつを えらぶ・○×を つける */
+.sequence-rows { display: grid; gap: 12px; }
+.sequence-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+.sequence-row-strip { width: 100%; padding: 0; font: inherit; cursor: default; }
+button.sequence-row-strip { cursor: pointer; }
+button.sequence-row-strip.is-picked { outline: 4px solid #d99a2b; outline-offset: 2px; }
+.sequence-row-strip .sequence-cell { min-height: 58px; font-size: clamp(22px, 4.6vw, 34px); }
+.sequence-judge { display: flex; gap: 6px; }
+.sequence-judge-button { min-width: 52px; min-height: 52px; border: 2px solid #c9d3b6; border-radius: 12px; background: #fffef6; color: #8b977a; font: inherit; font-size: 28px; font-weight: 900; cursor: pointer; }
+.sequence-judge-button[aria-pressed="true"] { border-color: #d99a2b; background: #fff3c4; color: #8a5a10; }
+.sequence-row-verdict { grid-column: 1 / -1; font-size: 12px; font-weight: 900; }
+.sequence-row-verdict.is-ok { color: #50845c; }
+.sequence-row-verdict.is-ng { color: #b4704a; }
+.sequence-cell.is-broken { background: #ffd9c7; box-shadow: inset 0 0 0 4px #d0703a; }
+/* ○と× の くみあわせ カード */
+.sequence-pad.is-pair { grid-template-columns: repeat(3, minmax(0, 1fr)); max-width: 420px; }
+.sequence-pair-card { display: grid; gap: 4px; min-height: 96px; font-size: 30px; }
+.sequence-pair-card span { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.sequence-pair-card b { color: #8b7650; font-size: 18px; }
 .sequence-review { padding: 0 22px 20px; min-width: 0; }
 .sequence-explanation { margin: 0; padding: 12px; border: 1px solid #dfe5c8; border-radius: 12px; background: #f6f9ea; color: #56703e; font-size: 14px; font-weight: 900; text-align: center; line-height: 1.8; }
 .sequence-steps { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 6px; margin-top: 10px; }
@@ -111,4 +155,11 @@ body[data-active-mode="sequence"] .mission-legend { display: none; }
   .sequence-gym { margin-top: 10px; }
   .sequence-eyebrow { display: none; }
   .sequence-heading { margin-bottom: 10px; }
+}
+@media (max-width: 540px) {
+  .sequence-row-strip .sequence-cell { min-height: 44px; }
+  .sequence-judge-button { min-width: 44px; min-height: 48px; font-size: 24px; }
+  .sequence-row { grid-template-columns: minmax(0, 1fr); }
+  .sequence-judge { justify-content: center; }
+  .sequence-pair-card { min-height: 84px; font-size: 24px; }
 }

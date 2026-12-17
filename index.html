@@ -14,7 +14,7 @@
     <link rel="stylesheet" href="rock-run.css?v=6">
     <link rel="stylesheet" href="card-battle.css?v=9">
     <link rel="stylesheet" href="order-gym.css?v=1">
-    <link rel="stylesheet" href="sequence-gym.css?v=2">
+    <link rel="stylesheet" href="sequence-gym.css?v=3">
   </head>
   <body>
     <main class="app-shell">
@@ -764,13 +764,14 @@
       </section>
 
       <section class="sequence-gym is-hidden" id="sequence-mode" aria-labelledby="sequence-title">
-        <header class="sequence-heading"><div><p class="sequence-eyebrow">ならびかたの きまりを みつけよう！</p><h2 id="sequence-title">数列ジム</h2></div><span class="practice-cap" id="sequence-cap"></span></header>
+        <header class="sequence-heading"><div><p class="sequence-eyebrow">ならびかたの きまりを みつけよう！</p><h2 id="sequence-title"><ruby>数列<rt>すうれつ</rt></ruby>ジム</h2></div><span class="practice-cap" id="sequence-cap"></span></header>
         <div class="sequence-board" id="sequence-board">
           <div class="sequence-sign"><span class="sequence-level" id="sequence-level">レベル1</span><span class="sequence-stars" id="sequence-stars"></span><span id="sequence-round">1もんめ</span></div>
           <div class="sequence-challenge">
             <p class="sequence-new is-hidden" id="sequence-new">✨ あたらしい きまりの もんだい！</p>
-            <p class="sequence-instruction">すうじや かたちが、ある じゅんばんで ならんでいるよ。<br>あいている ところには、なにが はいるかな？</p>
-            <div class="sequence-strip" id="sequence-strip" aria-label="ならんだ すうじや やじるし"></div>
+            <p class="sequence-instruction" id="sequence-instruction">すうじや かたちが、ある じゅんばんで ならんでいるよ。<br>あいている ところには、なにが はいるかな？</p>
+            <div class="sequence-strip" id="sequence-strip" aria-label="ならんだ すうじや かたち"></div>
+            <div class="sequence-rows is-hidden" id="sequence-rows" aria-label="ならんだ れつ"></div>
             <p class="sequence-status" id="sequence-status" role="status" aria-live="polite"></p>
             <div class="sequence-pad" id="sequence-pad" aria-label="こたえの ボタン"></div>
             <div class="sequence-tools"><button type="button" class="sequence-hint-button" id="sequence-hint-button">ヒントを みる</button></div>
@@ -939,7 +940,7 @@
           <p class="settings-note">岩にぶつかるまでの時間と、何回ぶつかったら終わるか（ハートの数）。にがて道場と同じカテゴリ・ミッション・ゲージ設定を使います。通常の「じかんあり／なし」に関係なく、1問ずつ時間を計ります。ハートの数は次のスタートから反映されます。</p>
           <div class="stats-settings"><label>1問の制限時間（5〜30秒） <input type="number" id="set-rockrun-seconds" min="5" max="30" step="1" inputmode="numeric"></label><label>ハートの数（1〜5こ） <input type="number" id="set-rockrun-hearts" min="1" max="5" step="1" inputmode="numeric"></label></div>
           <h3 class="stats-heading">にがて道場・いわくだきランに出すカテゴリ</h3>
-          <p class="settings-note">チェックしたカテゴリの、過去にまちがえた問題だけを出題します</p>
+          <p class="settings-note">チェックしたカテゴリの、過去にまちがえた問題だけを出題します（数列ジムは にがて道場だけに出ます。いわくだきランは4択の計算問題なので出ません）</p>
           <div class="weakness-mode-settings" id="weakness-mode-settings"></div>
           <h3 class="stats-heading">ゲージのクリア問題数</h3>
           <div class="stats-settings">
@@ -1032,13 +1033,13 @@
     <script src="visual-model.js?v=2"></script>
     <script src="visual-gym.js?v=5"></script>
     <script src="order-gym-model.js?v=1"></script>
-    <script src="sequence-gym-model.js?v=2"></script>
-    <script src="app.js?v=100"></script>
+    <script src="sequence-gym-model.js?v=3"></script>
+    <script src="app.js?v=101"></script>
     <script src="rock-run-data.js?v=1"></script>
     <script src="rock-run.js?v=6"></script>
     <script src="card-battle-model.js?v=2"></script>
     <script src="card-battle.js?v=10"></script>
     <script src="order-gym.js?v=1"></script>
-    <script src="sequence-gym.js?v=2"></script>
+    <script src="sequence-gym.js?v=3"></script>
   </body>
 </html>

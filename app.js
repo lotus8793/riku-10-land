@@ -7,10 +7,18 @@ const STICKER_STEP = 10;
 
 const MODES = ["pair", "tenplus", "flash", "simple", "mogi", "bridge", "minus", "ice", "visual", "multiply"];
 // にがて道場は計算問題の強化用。数の見方・操作練習のカテゴリは対象外にする。
-const WEAKNESS_SOURCE_MODES = ["simple", "bridge", "minus", "ice", "multiply"];
+const WEAKNESS_SOURCE_MODES = ["simple", "bridge", "minus", "ice", "multiply", "sequence"];
+// 自分の画面を持つジム（数列ジム）も、ふくしゅうジム・にがて道場に入れる。
+// 問題はランダムに作るので、まちがえた問題は SequenceGymModel の「ふくしゅう用の箱」にしまって もういちど出す
+const REVIEW_EXTRA_MODES = ["sequence"];
 // ふくしゅうジムは「その日の間違いを全部やる」モードなので、固定問数ミッションには含めない
 // カードバトルは初期値0（必須にしない）。設定タブで問題数を入れるとミッションに入る
 const MISSION_MODES = [...MODES, "weakness", "cardbattle", "order", "sequence"];
+const REVIEW_MODES = [...MODES, ...REVIEW_EXTRA_MODES];
+function reviewItemAvailable(mode, key) {
+  if (!REVIEW_EXTRA_MODES.includes(mode)) return true;
+  return Boolean(SequenceGymModel.bankGet(localStorage, key));
+}
 // どのタブがポケモンゲット／コインゲージに進むかは、設定タブでタブごとに切り替えられる
 // （初期値は GAUGE_MODE_DEFAULTS）。ミッションの必要問題数も同様（MISSION_CAP_DEFAULTS）
 const GAUGE_MODE_DEFAULTS = ["simple", "bridge", "minus", "ice"];
@@ -559,7 +567,7 @@ function loadStats() {
     parsed = JSON.parse(localStorage.getItem(STATS_KEY) || "null");
   } catch {}
   const stats = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
-  MODES.forEach((mode) => {
+  REVIEW_MODES.forEach((mode) => {
     if (!stats[mode] || typeof stats[mode] !== "object") stats[mode] = {};
   });
   return stats;
@@ -1011,7 +1019,15 @@ function saveDayLog() {
 }
 
 function recordAnswer(mode, problem, correct) {
-  const key = statKeyFn(mode)(problem);
+  recordAnswerKey(mode, statKeyFn(mode)(problem), correct);
+}
+
+// 数列ジムは問題がランダムで数がかぎりないので、まちがえた問題（と、そのふくしゅう）だけを問題別に残す
+const SPARSE_STATS_MAX = 80;
+
+function recordAnswerKey(mode, key, correct, { sparse = false } = {}) {
+  if (!state.stats[mode] || typeof state.stats[mode] !== "object") state.stats[mode] = {};
+  const keepProblem = !sparse || !correct || Boolean(state.stats[mode][key]);
   const elapsed = Date.now() - (state.questionAt[mode] || 0);
   // 0のままの開始時刻や長時間放置だけを除外し、20秒超のゆっくりした回答は残す。
   const elapsedIsValid = elapsed > 300 && elapsed < 30 * 60 * 1000;
@@ -1026,7 +1042,10 @@ function recordAnswer(mode, problem, correct) {
     stat.c = Math.round(stat.c / 2);
     stat.w = Math.round(stat.w / 2);
   }
-  state.stats[mode][key] = stat;
+  if (keepProblem) {
+    state.stats[mode][key] = stat;
+    if (sparse) pruneSparseStats(mode, key);
+  }
   saveStats();
 
   const day = state.dayLog[todayStr()] || { c: 0, w: 0, problems: {} };
@@ -1035,6 +1054,11 @@ function recordAnswer(mode, problem, correct) {
   if (!day.problems || typeof day.problems !== "object" || Array.isArray(day.problems)) day.problems = {};
   if (!day.problems[mode] || typeof day.problems[mode] !== "object" || Array.isArray(day.problems[mode])) {
     day.problems[mode] = {};
+  }
+  if (!keepProblem) {
+    state.dayLog[todayStr()] = day;
+    saveDayLog();
+    return;
   }
   const savedDailyProblem = day.problems[mode][key];
   const dailyProblem = savedDailyProblem && typeof savedDailyProblem === "object" && !Array.isArray(savedDailyProblem)
@@ -1057,6 +1081,25 @@ function recordAnswer(mode, problem, correct) {
   state.dayLog[todayStr()] = day;
   saveDayLog();
   if (!correct) refreshTodayMasterBall();
+}
+
+function pruneSparseStats(mode, keepKey) {
+  const entries = Object.entries(state.stats[mode]).filter(([key]) => key !== keepKey);
+  if (entries.length < SPARSE_STATS_MAX) return;
+  // まちがいの少ない（＝もう できるように なった）問題から けす
+  entries
+    .sort(([, a], [, b]) => (Number(a?.w) || 0) - (Number(b?.w) || 0) || (Number(b?.c) || 0) - (Number(a?.c) || 0))
+    .slice(0, entries.length - SPARSE_STATS_MAX + 1)
+    .forEach(([key]) => { delete state.stats[mode][key]; });
+}
+
+// 自分の画面を持つジムの1問目の結果を、ほかのジムと同じ記録・ふくしゅうの流れに入れる
+function recordExternalAnswer(mode, key, correct) {
+  recordAnswerKey(mode, key, correct, { sparse: true });
+  if (state.dojo.started && correct) {
+    state.dojo.lastCorrect = true;
+    clearTodayWrongProblem(mode, key);
+  }
 }
 
 function problemWeight(stat) {
@@ -1458,7 +1501,7 @@ function renderMissionCaps() {
 
   // ふくしゅうジム／にがて道場は元カテゴリの画面を借りて出題するため、
   // そのままだと「ひきざんジムに あと5もん」など誤った進捗が表示される。
-  const activeCap = MODES.includes(state.activeMode) ? qs(`#${state.activeMode}-cap`) : null;
+  const activeCap = REVIEW_MODES.includes(state.activeMode) ? qs(`#${state.activeMode}-cap`) : null;
   if (!activeCap) return;
   if (state.dojo.started) {
     const remaining = Math.max(0, state.dojo.queue.length - state.dojo.current - (state.dojo.lastCorrect ? 1 : 0));
@@ -1723,7 +1766,7 @@ function importBackup(file) {
 /* ---------- せいせき（おうちの人向け） ---------- */
 
 const MODE_LABELS = { simple: "たしざんジム", pair: "あわせて10", tenplus: "10+X", flash: "かみなりジム", mogi: "もぎダンジョン", bridge: "ほのおのダンジョン", minus: "ひきざんジム", ice: "こおりのダンジョン", visual: "かけざんジムA", multiply: "かけざんジムB" };
-const STATS_MODE_LABELS = { simple: "足し算ジム", pair: "合わせて10", tenplus: "10+X", flash: "雷ジム", mogi: "もぎダンジョン", bridge: "炎のダンジョン", minus: "引き算ジム", ice: "氷のダンジョン", visual: "掛け算ジムA", multiply: "掛け算ジムB" };
+const STATS_MODE_LABELS = { sequence: "数列ジム", simple: "足し算ジム", pair: "合わせて10", tenplus: "10+X", flash: "雷ジム", mogi: "もぎダンジョン", bridge: "炎のダンジョン", minus: "引き算ジム", ice: "氷のダンジョン", visual: "掛け算ジムA", multiply: "掛け算ジムB" };
 MODE_LABELS.bridge = "炎のダンジョン";
 MODE_LABELS.ice = "氷のダンジョン";
 MODE_LABELS.dojo = "ふくしゅうジム";
@@ -1734,6 +1777,10 @@ MODE_LABELS.sequence = "数列ジム";
 const SETTINGS_MODES = [...MODES, "dojo", "weakness", "order", "sequence"];
 
 function formatProblemLabel(mode, key) {
+  if (REVIEW_EXTRA_MODES.includes(mode)) {
+    const question = SequenceGymModel.bankGet(localStorage, key);
+    return question ? SequenceGymModel.describe(question) : "（問題の記録なし）";
+  }
   if (mode === "flash") return `${key}こ`;
   if (mode === "minus" || mode === "ice") return key.replace("-", " − ");
   if (mode === "multiply" || mode === "visual") return key.replace("-", " × ");
@@ -1793,13 +1840,13 @@ function refreshTodayMasterBall() {
 }
 
 function dailySlowCount(day) {
-  return MODES.reduce((total, mode) => total + dailyProblemEntries(day, mode).reduce((sum, item) => {
+  return REVIEW_MODES.reduce((total, mode) => total + dailyProblemEntries(day, mode).reduce((sum, item) => {
     return sum + (item.s || (item.t >= SLOW_ANSWER_MS ? 1 : 0));
   }, 0), 0);
 }
 
 function dailyRecordedWrongCount(day) {
-  return MODES.reduce((total, mode) => total + dailyProblemEntries(day, mode).reduce((sum, item) => sum + item.w, 0), 0);
+  return REVIEW_MODES.reduce((total, mode) => total + dailyProblemEntries(day, mode).reduce((sum, item) => sum + item.w, 0), 0);
 }
 
 function renderStatsSummary(base) {
@@ -1909,7 +1956,7 @@ function renderStatsDayDetail() {
 
   const wrap = qs("#stats-day-details");
   wrap.replaceChildren();
-  MODES.forEach((mode) => {
+  REVIEW_MODES.forEach((mode) => {
     const card = document.createElement("section");
     card.className = "stats-category-card";
     const title = document.createElement("h4");
@@ -1963,7 +2010,7 @@ function renderStatsDayDetail() {
 function renderCumulativeWeakProblems() {
   const wrap = qs("#stats-cumulative-weak");
   wrap.replaceChildren();
-  MODES.forEach((mode) => {
+  REVIEW_MODES.forEach((mode) => {
     const card = document.createElement("section");
     card.className = "stats-category-card";
     const title = document.createElement("h4");
@@ -2054,7 +2101,7 @@ function computeWeeklyPractice() {
     const date = new Date();
     date.setDate(date.getDate() - daysAgo);
     const day = state.dayLog[dayKeyFromDate(date)];
-    MODES.forEach((mode) => {
+    REVIEW_MODES.forEach((mode) => {
       dailyProblemEntries(day, mode).forEach((item) => {
         const slowCount = item.s || (item.t >= SLOW_ANSWER_MS ? 1 : 0);
         if (item.w <= 0 && slowCount <= 0) return;
@@ -2160,8 +2207,8 @@ function mixPracticeItems(items) {
 
 function todayWrongItems() {
   const day = state.dayLog[todayStr()];
-  return MODES.flatMap((mode) => mode === "pair" ? [] : dailyProblemEntries(day, mode)
-    .filter((item) => item.w > 0 && !item.reviewed)
+  return REVIEW_MODES.flatMap((mode) => mode === "pair" ? [] : dailyProblemEntries(day, mode)
+    .filter((item) => item.w > 0 && !item.reviewed && reviewItemAvailable(mode, item.key))
     .map((item) => ({ mode, key: item.key })));
 }
 
@@ -2188,7 +2235,7 @@ function historicalWrongItems() {
   WEAKNESS_SOURCE_MODES.filter(weaknessModeEnabled).forEach((mode) => {
     Object.entries(state.stats[mode] || {}).forEach(([key, stat]) => {
       const wrong = Math.max(0, Number(stat?.w) || 0);
-      if (wrong > 0) items.push({ mode, key, wrong });
+      if (wrong > 0 && reviewItemAvailable(mode, key)) items.push({ mode, key, wrong });
     });
   });
   return mixPracticeItems(items.sort((a, b) => b.wrong - a.wrong));
@@ -2232,7 +2279,8 @@ function launchDojoQuestion() {
   state.simpleFollowUp = null;
   switchMode(item.mode);
   document.querySelectorAll(".mode-tab").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.mode === "dojo"));
-  startMode(item.mode);
+  // 数列ジムは switchMode のなかで、ふくしゅうの問題を自分で出す
+  if (!REVIEW_EXTRA_MODES.includes(item.mode)) startMode(item.mode);
   renderMissionCaps();
 }
 
@@ -2250,7 +2298,7 @@ function launchEndlessQuestion() {
   state.simpleFollowUp = null;
   switchMode(item.mode);
   document.querySelectorAll(".mode-tab").forEach((tab) => tab.classList.toggle("is-active", tab.dataset.mode === "weakness"));
-  startMode(item.mode);
+  if (!REVIEW_EXTRA_MODES.includes(item.mode)) startMode(item.mode);
   renderMissionCaps();
 }
 
