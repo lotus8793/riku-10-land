@@ -22,6 +22,7 @@
   let active = null;
   let locked = true;
   let usedHint = false;
+  let peeked = false; // こたえる まえに、じぶんで「ヒントを みる」を おした（れんしゅう あつかい）
   let hintLevel = 0;
   let misses = 0;
   let firstResult = null;
@@ -108,6 +109,7 @@
     number += 1;
     locked = false;
     usedHint = false;
+    peeked = false;
     hintLevel = 0;
     misses = 0;
     firstResult = null;
@@ -367,8 +369,11 @@
     $("hint-button").classList.toggle("is-hidden", hintLevel >= 2);
   }
 
-  // 1かいめの こたえあわせの けっかを、ほかの ジムと おなじ きろく・ふくしゅうに いれる
+  // 1かいめの こたえあわせの けっかを、ほかの ジムと おなじ きろく・ふくしゅうに いれる。
+  // こたえる まえに じぶんで ヒントを みて せいかいした ときは れんしゅう あつかいで、
+  // せいかいの かず（ミッション・コイン・ポケモン・せいせき・★）にも、ふくしゅうの「できた」にも かぞえない
   function recordFirst(correct) {
+    if (correct && peeked) return false;
     const key = M.keyOf(question);
     if (!correct) M.bankPut(localStorage, question);
     const result = M.recordResult(progress, SETTINGS.sequenceGym, question.type, correct, usedHint, reviewing());
@@ -488,7 +493,8 @@
     let message;
     if (kind === "first") {
       message = question.isNew ? "せいかい！ あたらしい きまりも わかったね！" : "せいかい！ きまりを みつけたね！";
-      if (usedHint && !reviewing() && SETTINGS.sequenceGym.mode === "auto" && !question.isNew) message += " つぎは ヒントなしで ★を あつめよう！";
+      if (peeked) message = "できたね！ ヒントを みたので、この もんだいは れんしゅう だよ。つぎは ヒントなしで やってみよう！";
+      else if (usedHint && !reviewing() && SETTINGS.sequenceGym.mode === "auto" && !question.isNew) message += " つぎは ヒントなしで ★を あつめよう！";
       if (levelUp) message = `レベルアップ！ レベル${progress.level}に なったよ！ あたらしい きまりが でてくるよ！`;
     } else if (kind === "retry") {
       message = "できたね！ ヒントで きまりが わかったね。";
@@ -508,7 +514,7 @@
       // レベルアップの キラキラは、ジングルが おわってから つなげる
       const length = playSolvedJingle();
       if (levelUp) setTimeout(() => playTone("shiny"), Math.round(length * 1000));
-      if (typeof burstConfetti === "function" && (levelUp || kind === "first")) burstConfetti(levelUp ? 40 : 14);
+      if (typeof burstConfetti === "function" && (levelUp || (kind === "first" && !peeked))) burstConfetti(levelUp ? 40 : 14);
     }
     renderMissionCaps();
   }
@@ -620,7 +626,16 @@
     saveSettings();
     renderSettings();
   });
-  $("hint-button").addEventListener("click", () => { if (!locked) showHint(hintLevel + 1); render(); });
+  $("hint-button").addEventListener("click", () => {
+    if (locked) return;
+    if (firstResult === null && !peeked) {
+      peeked = true;
+      $("feedback").className = "sequence-feedback";
+      $("feedback").textContent = "ヒントを みたので、この もんだいは れんしゅう だよ（せいかいの かずには はいらないよ）。";
+    }
+    showHint(hintLevel + 1);
+    render();
+  });
   $("check").addEventListener("click", check);
   $("next").addEventListener("click", goNext);
   // パソコンでは数字キー・矢印キー・Backspace・Enterでも答えられる
