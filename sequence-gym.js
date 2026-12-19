@@ -6,8 +6,6 @@
   const input = (id) => document.getElementById(`set-sequence-${id}`);
   const PROGRESS_KEY = "riku10v2-sequence-progress";
   const MAX_DIGITS = 2;
-  const MAX_TRIES = 3; // 3かい まちがえたら、まとまりを あてはめて こたえを みせる
-  const STEP_MS = 520;
   const INSTRUCTION = {
     fill: "すうじや かたちが、ある じゅんばんで ならんでいるよ。<br>あいている ところには、なにが はいるかな？",
     choose: "やくそくどおりに ならんでいるよ。<br>□に はいるものを したから えらぼう。",
@@ -28,7 +26,7 @@
   let firstResult = null;
   let number = 0;
   let timers = [];
-  let revealing = false; // こたえを ひとつずつ みせている あいだ
+  let point = null; // 3だんめの ヒント（こたえは みせずに、みる ところを しめす）
   let progress = M.normalizeProgress();
   try { progress = M.normalizeProgress(JSON.parse(localStorage.getItem(PROGRESS_KEY) || "{}")); } catch {}
   const saveProgress = () => { try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch {} };
@@ -96,7 +94,7 @@
   function next(preset = null) {
     if (state.activeMode !== "sequence") return;
     clearTimers();
-    revealing = false;
+    point = null;
     const previous = question;
     if (preset) question = preset;
     else {
@@ -206,7 +204,7 @@
 
   /* ---------- ならびの ひょうじ ---------- */
   // ヒントの わく（1だんめ）・いろの まとまり（2だんめ）を マスに つける
-  function decorate(cell, index, cellPlan, level, cols = Infinity) {
+  function decorate(cell, index, cellPlan, level, cols = Infinity, cellPoint = null) {
     const frame = cellPlan.frame || [];
     if (level >= 1 && frame.includes(index)) {
       cell.classList.add("is-frame");
@@ -218,9 +216,21 @@
     if (bands && (level >= 2 || (level >= 1 && cellPlan.lines)) && bands[index] >= 0) {
       cell.classList.add(bands[index] % 2 ? "is-band-b" : "is-band-a");
     }
+    if (cellPoint?.positions) cell.dataset.pos = cellPoint.positions[index];
+    if (cellPoint?.cells.includes(index)) cell.classList.add("is-point");
+  }
+
+  // 3だんめの ヒントで みる、いま えらんでいる あいている ところ
+  const hintTarget = () => (active !== null && question.blanks.includes(active) && !kept.has(active) ? active : question.blanks.find((i) => !kept.has(i)));
+
+  function hintText() {
+    const texts = hintLevel >= 3 && point ? [plan.text2, point.text] : [plan.text1, hintLevel >= 2 ? plan.text2 : ""];
+    $("hint").textContent = `ヒント… ${texts.filter(Boolean).join(" ")}`;
   }
 
   function render() {
+    point = hintLevel >= 3 && !locked ? M.pointHint(question, hintTarget(), [...kept]) : null;
+    if (point) hintText();
     if (isRows()) renderRows();
     else renderStrip();
     const complete = isRows()
@@ -245,13 +255,13 @@
     const cols = n > 10 ? Math.ceil(n / 2) : n;
     strip.style.setProperty("--sequence-cells", cols);
     strip.classList.toggle("is-wrapped", n > 10);
-    const result = locked && !revealing ? M.grade(question, answers) : null;
+    const result = locked ? M.grade(question, answers) : null;
     question.values.forEach((value, index) => {
       const cell = document.createElement("div");
       cell.className = "sequence-cell";
       cell.dataset.index = index;
       if (question.input !== "number") cell.classList.add("is-symbol");
-      decorate(cell, index, plan, hintLevel, cols);
+      decorate(cell, index, plan, hintLevel, cols, point);
       strip.append(cell);
       if (!question.blanks.includes(index)) {
         cell.append(token(value));
@@ -279,7 +289,6 @@
         slot.disabled = true;
         return;
       }
-      if (revealing) slot.disabled = true;
       if (filled(index)) slot.append(token(answers[index]));
       else if (mark) slot.textContent = mark;
       slot.classList.toggle("is-active", index === active && question.input !== "pair");
@@ -359,11 +368,11 @@
   }
 
   /* ---------- ヒント ---------- */
+  // 1だんめ：わく、2だんめ：いろわけと きまりの ことば、3だんめ（3かいめ いこう）：みる ところ。こたえは みせない
   function showHint(level) {
-    hintLevel = Math.max(hintLevel, Math.min(2, level));
+    hintLevel = Math.max(hintLevel, Math.min(3, level));
     usedHint = true;
-    const texts = [plan.text1, hintLevel >= 2 ? plan.text2 : ""].filter(Boolean);
-    $("hint").textContent = `ヒント… ${texts.join(" ")}`;
+    hintText();
     $("hint").classList.remove("is-hidden");
     $("hint-button").textContent = "もっと ヒント";
     $("hint-button").classList.toggle("is-hidden", hintLevel >= 2);
@@ -404,10 +413,6 @@
     }
     misses += 1;
     playTone("try");
-    if (misses >= MAX_TRIES) {
-      reveal();
-      return;
-    }
     // あっていた ところは のこし、ちがう ところだけ やりなおす
     if (isRows()) {
       if (question.rowMode === "pick") delete answers.row;
@@ -425,7 +430,9 @@
     $("feedback").className = "sequence-feedback is-miss";
     $("feedback").textContent = misses === 1
       ? "おしい！ わくの なかを よく みて、もういちど やってみよう！"
-      : "もうすこし！ おなじ いろの まとまりを くらべて みてね。もういちど！";
+      : misses === 2
+        ? "もうすこし！ おなじ いろの まとまりを くらべて みてね。もういちど！"
+        : "あきらめないで！ ヒントの ところを よく みれば、きっと みつかるよ。もういちど！";
     $("strip").classList.remove("is-shake");
     void $("strip").offsetWidth;
     $("strip").classList.add("is-shake");
@@ -433,57 +440,9 @@
     render();
   }
 
-  // 3かい まちがえたら、まとまりを 1つずつ あてはめて こたえを みせる
-  function reveal() {
-    locked = true;
-    revealing = true;
-    hintLevel = 2;
-    $("hint").classList.add("is-hidden");
-    $("hint-button").classList.add("is-hidden");
-    $("check").classList.add("is-hidden");
-    $("feedback").className = "sequence-feedback is-miss";
-    $("feedback").textContent = "いっしょに みてみよう。まとまりを ひとつずつ あてはめるよ。";
-    renderLevel();
-    if (isRows()) {
-      answers = question.rowMode === "pick" ? { row: question.rows.findIndex((r) => r.ok) } : Object.fromEntries(question.rows.map((r, i) => [i, r.ok]));
-      render();
-      finish("reveal");
-      return;
-    }
-    answers = {};
-    question.blanks.forEach((i) => { if (kept.has(i)) answers[i] = question.values[i]; });
-    render();
-    const cells = [...$("strip").children];
-    const bands = plan.bands || question.values.map((_, i) => i);
-    const groups = [...new Set(bands)].sort((a, b) => a - b);
-    if (reducedMotion()) {
-      question.blanks.forEach((i) => { answers[i] = question.values[i]; });
-      render();
-      finish("reveal");
-      return;
-    }
-    groups.forEach((group, step) => {
-      timers.push(setTimeout(() => {
-        cells.forEach((cell, i) => cell.classList.toggle("is-step", bands[i] === group));
-        question.blanks.forEach((i) => {
-          if (bands[i] !== group) return;
-          const slot = cells[i].querySelector(".sequence-slot");
-          slot.replaceChildren(token(question.values[i]));
-          slot.classList.add("is-revealed");
-        });
-      }, step * STEP_MS));
-    });
-    timers.push(setTimeout(() => {
-      question.blanks.forEach((i) => { answers[i] = question.values[i]; });
-      finish("reveal");
-    }, groups.length * STEP_MS + 200));
-  }
-
   function finish(kind, levelUp = false) {
     locked = true;
-    revealing = false;
     hintLevel = Math.max(hintLevel, 2);
-    if (kind === "reveal") firstResult = false;
     render();
     renderLevel();
     $("check").classList.add("is-hidden");
@@ -496,26 +455,22 @@
       if (peeked) message = "できたね！ ヒントを みたので、この もんだいは れんしゅう だよ。つぎは ヒントなしで やってみよう！";
       else if (usedHint && !reviewing() && SETTINGS.sequenceGym.mode === "auto" && !question.isNew) message += " つぎは ヒントなしで ★を あつめよう！";
       if (levelUp) message = `レベルアップ！ レベル${progress.level}に なったよ！ あたらしい きまりが でてくるよ！`;
-    } else if (kind === "retry") {
-      message = "できたね！ ヒントで きまりが わかったね。";
     } else {
-      message = "こたえは これだよ。つぎは きっと できるよ！";
+      message = "できたね！ ヒントで きまりが わかったね。";
     }
     if (kind !== "first" && !reviewing()) message += " まちがえた もんだいは「ふくしゅう」に はいったよ。";
     $("feedback").textContent = message;
-    $("feedback").className = `sequence-feedback ${kind === "reveal" ? "is-miss" : "is-good"}`;
+    $("feedback").className = "sequence-feedback is-good";
     $("feedback").classList.toggle("is-levelup", levelUp);
     $("explanation").textContent = plan.text2;
     renderChips();
     $("review").classList.remove("is-hidden");
     $("board").classList.add("is-answered");
-    if (kind !== "reveal") {
-      // とけたら「なぞが とけた！」ジングル（ふつうの正解音の かわり）。
-      // レベルアップの キラキラは、ジングルが おわってから つなげる
-      const length = playSolvedJingle();
-      if (levelUp) setTimeout(() => playTone("shiny"), Math.round(length * 1000));
-      if (typeof burstConfetti === "function" && (levelUp || (kind === "first" && !peeked))) burstConfetti(levelUp ? 40 : 14);
-    }
+    // とけたら「なぞが とけた！」ジングル（ふつうの正解音の かわり）。
+    // レベルアップの キラキラは、ジングルが おわってから つなげる
+    const length = playSolvedJingle();
+    if (levelUp) setTimeout(() => playTone("shiny"), Math.round(length * 1000));
+    if (typeof burstConfetti === "function" && (levelUp || (kind === "first" && !peeked))) burstConfetti(levelUp ? 40 : 14);
     renderMissionCaps();
   }
 
@@ -650,7 +605,7 @@
     event.preventDefault();
   });
   // current は いま出ている問題（ブラウザでの動作確認用）
-  window.sequenceGym = { enter, leave: () => { locked = true; revealing = false; clearTimers(); }, renderSettings, current: () => question };
+  window.sequenceGym = { enter, leave: () => { locked = true; clearTimers(); }, renderSettings, current: () => question };
   renderSettings();
   const openLinkedMode = () => { if (location.hash === "#sequence") switchMode("sequence"); };
   window.addEventListener("hashchange", openLinkedMode);

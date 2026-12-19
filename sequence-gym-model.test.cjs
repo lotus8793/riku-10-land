@@ -362,3 +362,48 @@ test("child-facing strings in the sequence gym screen write ひとつ/ふたつ,
   assert(!DIGIT_TSU.test("ひとつ ふたつ"));
   assert(DIGIT_TSU.test("1つ えらぼう"));
 });
+
+test("the third hint never shows the answer: it numbers the places in the unit or points at a visible neighbour", () => {
+  const random = seeded(41);
+  for (const type of M.TYPES) {
+    for (let n = 0; n < 40; n += 1) {
+      const q = M.createQuestion({ ...M.DEFAULTS, mode: "manual", types: [type.id] }, M.normalizeProgress({ level: 5 }), random);
+      const targets = q.format === "rows" ? [undefined] : q.blanks;
+      for (const blank of targets) {
+        const point = M.pointHint(q, blank);
+        assert(point && point.text, `${type.id} has a third hint`);
+        assert(!KANJI.test(point.text) && !DIGIT_TSU.test(point.text), `${type.id}: ${point.text}`);
+        assert(point.text !== M.hintPlan(q).text2, `${type.id} third hint adds something new`);
+        if (q.format === "rows") continue;
+        // ひかる ところは みえている マスだけ（あいている ところの こたえは うめない）
+        assert(point.cells.every((i) => !q.blanks.includes(i)), `${type.id} points at a blank`);
+        if (q.check.kind === "cycle") {
+          // くりかえしでは、こたえの もの・かずを ことばで いわない（ばんごうだけ）
+          if (M.GLYPH[q.values[blank]] || Object.values(M.THEMES).some((t) => t.includes(q.values[blank]))) assert(!point.text.replace(/[○×]は /g, "").includes(M.textOf(q.values[blank])), `${type.id}: ${point.text}`);
+          assert.equal(point.positions.length, q.values.length);
+          // おなじ ばんごうの マスには おなじ ものが ある（ばんごうを たよりに、じぶんで みつけられる）
+          q.values.forEach((v, i) => q.values.forEach((w, j) => { if (point.positions[i] === point.positions[j]) assert.equal(v, w); }));
+          assert(point.text.includes(`${point.positions[blank]}ばんめ`));
+        }
+        if (q.check.kind === "lines" && q.rule === "arith" && point.cells.length) {
+          const [cell] = point.cells;
+          assert(Math.abs(cell - blank) <= 2, `${type.id} neighbour is close`);
+        }
+      }
+    }
+  }
+});
+
+test("the third hint uses blanks that are already right as known cells", () => {
+  const q = { ...M.generate("growingNum", M.DEFAULTS, seeded(5)), blanks: [7, 8] };
+  const [first, second] = q.blanks;
+  assert.match(M.pointHint(q, second).text, /ひだりの □/);
+  assert.deepEqual(M.pointHint(q, second, [first]).cells, [first]);
+});
+
+test("the screen no longer fills in the answer after many mistakes", () => {
+  const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "sequence-gym.js"), "utf8");
+  assert(!/function reveal\b/.test(source));
+  assert(!/MAX_TRIES/.test(source));
+  assert(!/こたえは これだよ/.test(source));
+});

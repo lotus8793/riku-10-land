@@ -583,7 +583,7 @@
   /* ---------- まちがえたときの手助け（ヒントの だんかい） ---------- */
   // 1だんめ：まとまりを わくで しめす（数の問題は となりどうしの ちがい）
   // 2だんめ：まとまりごとに いろを ぬって、きまりを ことばで いう
-  // 3だんめ：まとまりを 1つずつ あてはめて こたえを みせる（がめん がわで うごかす）
+  // 3だんめ（3かいめ いこう）：こたえは みせずに、さがしかたを しめす（pointHint）
   function visibleWindow(values, hidden, period) {
     // まとまりの くぎりに そろった ところを さきに さがす
     for (const aligned of [true, false]) {
@@ -651,6 +651,79 @@
     return { frame: [], bands: null, text1: question.hint, text2: question.explain };
   }
 
+  // 3だんめの ヒント。こたえは いわずに、どこを みれば よいかだけ しめす。
+  //   くりかえし：まとまりの なかの ばんごう（1、2、3…）を ぜんぶの マスに つける
+  //   すうじの ならび：□の となりの おなじ いろの かずと、いくつ かわるかを いう（けいさんは こども）
+  // blank は いま えらんでいる あいている ところ。known は もう あっている（のこした）あいている ところ
+  function pointHint(question, blank, known = []) {
+    if (question.format === "rows") {
+      return { cells: [], positions: null, text: "ひとつの れつずつ、わくの まとまりを ゆびで おさえて、つぎの まとまりと ひとつずつ くらべて みよう。" };
+    }
+    const n = question.values.length;
+    const hidden = new Set(question.blanks.filter((i) => !known.includes(i)));
+    const shown = (i) => i >= 0 && i < n && !hidden.has(i);
+    const check = question.check;
+    if (check.kind === "cycle") {
+      const period = check.period;
+      const start = hintPlan(question).frame[0] ?? 0;
+      const positions = question.values.map((_, i) => ((i - start) % period + period) % period + 1);
+      // ○と× の くみあわせ問題は、それぞれの しるしで いう
+      const where = question.labels
+        ? question.blanks.map((i) => `${question.labels[i]}は ${positions[i]}ばんめ`).join("、")
+        : `□は ${positions[blank] ?? "なん"}ばんめ`;
+      return {
+        cells: [],
+        positions,
+        text: `まとまりの なかの ばんごうを つけたよ。${where}。わくの なかの おなじ ばんごうを みてみよう。`
+      };
+    }
+    if (check.kind === "lines") {
+      const line = check.lines.find((l) => l.indices.includes(blank));
+      if (!line) return { cells: [], positions: null, text: question.hint };
+      const order = line.indices;
+      const at = order.indexOf(blank);
+      const num = (i) => dotCount(question.values[i]) ?? Number(question.values[i]);
+      const isDots = dotCount(question.values[order.find(shown) ?? blank]) !== null;
+      const say = (i) => isDots ? `●${num(i)}こ` : textOf(question.values[i]);
+      let step = null;
+      for (let k = 0; k + 1 < order.length; k += 1) {
+        if (shown(order[k]) && shown(order[k + 1])) { step = num(order[k + 1]) - num(order[k]); break; }
+      }
+      const prev = order[at - 1];
+      const next = order[at + 1];
+      const many = check.lines.length > 1 ? "おなじ いろの " : "";
+      if (step === null || !Number.isFinite(step)) return { cells: [], positions: null, text: question.hint };
+      if (step === 0 && (shown(prev) || shown(next))) {
+        return { cells: [shown(prev) ? prev : next], positions: null, text: `${many}ところは、ずっと おなじ だよ。ひかって いる ところを みてね。` };
+      }
+      const size = `${Math.abs(step)}${isDots ? "こ" : ""}`;
+      if (shown(prev)) {
+        return { cells: [prev], positions: null, text: `□の まえの ${many}かずは ${say(prev)}。そこから ${size} ${step > 0 ? "ふやすと" : "へらすと"} いくつ かな？` };
+      }
+      if (shown(next)) {
+        return { cells: [next], positions: null, text: `□の つぎの ${many}かずは ${say(next)}。□から ${size} ${step > 0 ? "ふやすと" : "へらすと"} ${say(next)} に なるよ。` };
+      }
+      return { cells: [], positions: null, text: question.hint };
+    }
+    // ふえかたが かわる ならび（prefix）
+    const before = blank - 1;
+    if (question.chips) {
+      const diffs = [];
+      for (let i = 1; i <= before; i += 1) if (shown(i) && shown(i - 1)) diffs.push(Number(question.values[i]) - Number(question.values[i - 1]));
+      if (diffs.length >= 2 && diffs.every(Number.isFinite)) {
+        return { cells: shown(before) ? [before] : [], positions: null, text: `となりとの ちがいは ${diffs.map((d) => (d >= 0 ? `+${d}` : `−${-d}`)).join("、")} と かわって いるね。そのつぎの ちがいは いくつ かな？` };
+      }
+    }
+    if (shown(before)) {
+      const v = question.values[before];
+      let run = 0;
+      for (let i = before; i >= 0 && shown(i) && question.values[i] === v; i -= 1) run += 1;
+      return { cells: [before], positions: null, text: `□の まえには ${textOf(v)} が ${run}こ ならんで いるね。${textOf(v)} は ぜんぶで なんこ ならぶ かな？` };
+    }
+    if (hidden.has(before)) return { cells: [], positions: null, text: "まず ひだりの □から かんがえて みよう。さいしょから ひとつずつ ゆびで さして、こえに だして よんで みよう。" };
+    return { cells: [], positions: null, text: "さいしょから ひとつずつ ゆびで さして、こえに だして よんで みよう。□の まえまで よんだら、つぎは なにかな？" };
+  }
+
   /* ---------- ふくしゅう（復習）用：問題を そのまま もういちど だせるように しまっておく ---------- */
   const BANK_KEY = "riku10v2-sequence-bank";
   const BANK_MAX = 150;
@@ -705,7 +778,7 @@
 
   const model = {
     TYPES, TYPE_IDS, GLYPH, ARROWS, SHAPES, DEFAULTS, LEVEL_UP_STREAK, MAX_LEVEL,
-    MARKS, THEMES, WORD, BANK_KEY, textOf, wordOf, dotCount, periodOf, followsRule, hintPlan, keyOf, describe, bankRead, bankPut, bankGet,
+    MARKS, THEMES, WORD, BANK_KEY, textOf, wordOf, dotCount, periodOf, followsRule, hintPlan, pointHint, keyOf, describe, bankRead, bankPut, bankGet,
     normalize, validate, generate, available, solvable, createQuestion, grade, normalizeProgress, typeWeights, recordResult
   };
   if (typeof module !== "undefined" && module.exports) module.exports = model;
