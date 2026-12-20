@@ -437,3 +437,10 @@ test("when solved, cells split into the units of the rule (one unit = cells that
   assert.equal(M.groupsOf(M.createQuestion({ ...M.DEFAULTS, mode: "manual", types: ["up1"] }, M.normalizeProgress())).groups, null);
   assert.deepEqual(M.groupsOf({ format: "fill", values: ["2", "1", "3", "1"], check: { kind: "lines", lines: [{ indices: [0, 2] }, { indices: [1, 3] }] } }).groups, [0, 0, 1, 1]);
 });
+
+test("a question starts without any hint: no frame or colours until a mistake or the hint button", () => {
+  const source = require("node:fs").readFileSync(require("node:path").join(__dirname, "sequence-gym.js"), "utf8");
+  const next = source.slice(source.indexOf("function next("), source.indexOf("function renderStrip"));
+  assert(!/showHint\(/.test(next.slice(0, next.indexOf("renderPad();"))), "next() must not open a hint");
+  assert(/hintLevel = 0;/.test(next));
+});

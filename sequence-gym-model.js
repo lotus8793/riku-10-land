@@ -726,17 +726,16 @@
 
   // とけたときに「まとまりごとに わかれる」アニメーションで つかう、マスの まとまり。
   //   groups[i] は i ばんめの マスが はいる まとまりの ばんごう（null は 1マスずつ じゅんに うごかす）。
-  //   recolor は、まとまりごとに いろを ぬりなおすか（ふたつの ならびが まざる問題は、ならびの いろを のこす）
   //   ならびの えらぶ問題は、やくそくどおりの れつだけ わける
   function groupsOf(question) {
     if (question.format === "rows") {
-      return { rows: question.rows.map((row) => (row.ok ? row.values.map((_, i) => Math.floor(i / row.period)) : null)), recolor: true };
+      return { rows: question.rows.map((row) => (row.ok ? row.values.map((_, i) => Math.floor(i / row.period)) : null)) };
     }
     const check = question.check;
-    if (check.kind === "cycle") return { groups: question.values.map((_, i) => Math.floor(i / check.period)), recolor: true };
-    if (check.kind === "prefix") return { groups: question.groups || null, recolor: Boolean(question.groups) };
-    if (check.lines.length > 1) return { groups: question.values.map((_, i) => Math.floor(i / check.lines.length)), recolor: false };
-    return { groups: null, recolor: false };
+    if (check.kind === "cycle") return { groups: question.values.map((_, i) => Math.floor(i / check.period)) };
+    if (check.kind === "prefix") return { groups: question.groups || null };
+    if (check.lines.length > 1) return { groups: question.values.map((_, i) => Math.floor(i / check.lines.length)) };
+    return { groups: null };
   }
 
   /* ---------- ふくしゅう（復習）用：問題を そのまま もういちど だせるように しまっておく ---------- */

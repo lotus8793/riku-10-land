@@ -127,8 +127,7 @@
     $("hint").classList.add("is-hidden");
     $("hint-button").textContent = "ヒントを みる";
     $("hint-button").classList.remove("is-hidden");
-    // はじめて出る きまりは、ヒントを さいしょから 見せる（れんぞく せいかいには かぞえない）
-    if (question.isNew) showHint(1);
+    // さいしょは ヒント（わく・いろ）を ださない。はじめての きまりでも、まずは じぶんで かんがえる
     renderPad();
     render();
     renderMissionCaps();
@@ -205,6 +204,9 @@
   /* ---------- ならびの ひょうじ ---------- */
   // ヒントの わく（1だんめ）・いろの まとまり（2だんめ）を マスに つける
   function decorate(cell, index, cellPlan, level, cols = Infinity, cellPoint = null) {
+    // こたえを みせる ときは、わく・いろわけを けして みどり いっしょくに する
+    // （まとまりは、まえに でて わかれる うごきで みせる。5さいでも まよわないように）
+    if (locked) return;
     const frame = cellPlan.frame || [];
     if (level >= 1 && frame.includes(index)) {
       cell.classList.add("is-frame");
@@ -446,7 +448,7 @@
   const POP_STEP_MS = 170; // まとまりごとの じかんの ずれ
   const WAVE_STEP_MS = 70; // まとまりが ない ならびは 1マスずつ
 
-  function splitStrip(strip, groups, recolor, wrapped = false) {
+  function splitStrip(strip, groups, wrapped = false) {
     const cells = [...strip.children];
     if (!cells.length) return;
     strip.classList.add("is-popping");
@@ -460,26 +462,24 @@
     const order = [...new Set(groups)];
     const tracks = [];
     cells.forEach((cell, i) => {
-      // ヒントの わくは もう いらない（まとまりの いろが にごらないように）
-      cell.classList.remove("is-frame", "is-frame-start", "is-frame-end", "is-point");
       const g = order.indexOf(groups[i]);
       const start = i > 0 && groups[i] !== groups[i - 1];
       const end = i < cells.length - 1 && groups[i] !== groups[i + 1];
       cell.classList.toggle("is-group-start", start || i === 0);
       cell.classList.toggle("is-group-end", end || i === cells.length - 1);
-      if (recolor) {
-        cell.classList.remove("is-band-a", "is-band-b");
-        cell.classList.add(g % 2 ? "is-band-b" : "is-band-a");
-      }
       cell.style.setProperty("--pop-delay", `${g * POP_STEP_MS}ms`);
       cell.classList.add("is-pop");
       if (start) tracks.push("var(--split-gap)");
       tracks.push("minmax(0, 1fr)");
       cell.style.gridColumn = String(tracks.length);
     });
-    // 2だんに おった ながい ならびは、すきまを あけずに まえに でる うごき だけ
+    // 2だんに おった ながい ならびは、すきまを あけずに、まとまりの さかいめの せんを ふとく する
     if (wrapped) {
-      cells.forEach((cell) => cell.style.removeProperty("grid-column"));
+      const cols = Number(strip.style.getPropertyValue("--sequence-cells")) || cells.length;
+      cells.forEach((cell, i) => {
+        cell.style.removeProperty("grid-column");
+        if (i > 0 && i % cols !== 0 && groups[i] !== groups[i - 1]) cell.classList.add("is-divider");
+      });
       return;
     }
     strip.style.gridTemplateColumns = tracks.join(" ");
@@ -491,11 +491,11 @@
     const plan = M.groupsOf(question);
     if (isRows()) {
       [...$("rows").querySelectorAll(".sequence-row-strip")].forEach((strip, r) => {
-        if (plan.rows[r]) splitStrip(strip, plan.rows[r], plan.recolor);
+        if (plan.rows[r]) splitStrip(strip, plan.rows[r]);
       });
       return;
     }
-    splitStrip($("strip"), plan.groups, plan.recolor, question.values.length > 10);
+    splitStrip($("strip"), plan.groups, question.values.length > 10);
   }
 
   function finish(kind, levelUp = false) {

@@ -94,14 +94,16 @@ body[data-active-mode="sequence"] .mission-legend { display: none; }
 }
 /* 2だんに おった ながい ならびは、まとまりごとに ぽんと まえに でて もどる（いろで わける） */
 .sequence-strip.is-wrapped .sequence-cell.is-pop { animation-name: sequence-group-bump; }
+.sequence-strip.is-wrapped .sequence-cell.is-divider { box-shadow: inset 5px 0 0 #4f6a3d; }
 @keyframes sequence-group-bump {
-  0%, 100% { transform: none; box-shadow: none; }
+  0%, 100% { transform: none; }
   45% { transform: translateY(-12px) scale(1.04); box-shadow: 0 12px 14px -6px rgba(40, 60, 25, .35); }
 }
 @media (prefers-reduced-motion: reduce) {
   .sequence-strip.is-split { transition: none; }
   .sequence-cell.is-pop { animation: none; transform: translateY(-5px); box-shadow: 0 5px 0 rgba(40, 60, 25, .2); }
-  .sequence-strip.is-wrapped .sequence-cell.is-pop { transform: none; box-shadow: none; }
+  .sequence-strip.is-wrapped .sequence-cell.is-pop { transform: none; }
+  .sequence-strip.is-wrapped .sequence-cell.is-pop.is-divider { box-shadow: inset 5px 0 0 #4f6a3d; }
 }
 /* ヒント3：まとまりの なかの ばんごう と、みる ところ（こたえは みせない） */
 .sequence-cell { position: relative; }
