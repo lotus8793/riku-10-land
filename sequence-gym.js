@@ -251,6 +251,8 @@
     $("rows").classList.add("is-hidden");
     $("rows").replaceChildren();
     strip.replaceChildren();
+    strip.classList.remove("is-split", "is-popping");
+    strip.style.removeProperty("grid-template-columns");
     const n = question.values.length;
     const cols = n > 10 ? Math.ceil(n / 2) : n;
     strip.style.setProperty("--sequence-cells", cols);
@@ -440,6 +442,62 @@
     render();
   }
 
+  /* ---------- とけたとき：くっついていた マスが、まとまりごとに まえに でてきて わかれる ---------- */
+  const POP_STEP_MS = 170; // まとまりごとの じかんの ずれ
+  const WAVE_STEP_MS = 70; // まとまりが ない ならびは 1マスずつ
+
+  function splitStrip(strip, groups, recolor, wrapped = false) {
+    const cells = [...strip.children];
+    if (!cells.length) return;
+    strip.classList.add("is-popping");
+    if (!groups) {
+      cells.forEach((cell, i) => {
+        cell.style.setProperty("--pop-delay", `${i * WAVE_STEP_MS}ms`);
+        cell.classList.add("is-pop");
+      });
+      return;
+    }
+    const order = [...new Set(groups)];
+    const tracks = [];
+    cells.forEach((cell, i) => {
+      // ヒントの わくは もう いらない（まとまりの いろが にごらないように）
+      cell.classList.remove("is-frame", "is-frame-start", "is-frame-end", "is-point");
+      const g = order.indexOf(groups[i]);
+      const start = i > 0 && groups[i] !== groups[i - 1];
+      const end = i < cells.length - 1 && groups[i] !== groups[i + 1];
+      cell.classList.toggle("is-group-start", start || i === 0);
+      cell.classList.toggle("is-group-end", end || i === cells.length - 1);
+      if (recolor) {
+        cell.classList.remove("is-band-a", "is-band-b");
+        cell.classList.add(g % 2 ? "is-band-b" : "is-band-a");
+      }
+      cell.style.setProperty("--pop-delay", `${g * POP_STEP_MS}ms`);
+      cell.classList.add("is-pop");
+      if (start) tracks.push("var(--split-gap)");
+      tracks.push("minmax(0, 1fr)");
+      cell.style.gridColumn = String(tracks.length);
+    });
+    // 2だんに おった ながい ならびは、すきまを あけずに まえに でる うごき だけ
+    if (wrapped) {
+      cells.forEach((cell) => cell.style.removeProperty("grid-column"));
+      return;
+    }
+    strip.style.gridTemplateColumns = tracks.join(" ");
+    void strip.offsetWidth; // すきま 0 の じょうたいを いちど かいてから ひろげる
+    strip.classList.add("is-split");
+  }
+
+  function splitIntoGroups() {
+    const plan = M.groupsOf(question);
+    if (isRows()) {
+      [...$("rows").querySelectorAll(".sequence-row-strip")].forEach((strip, r) => {
+        if (plan.rows[r]) splitStrip(strip, plan.rows[r], plan.recolor);
+      });
+      return;
+    }
+    splitStrip($("strip"), plan.groups, plan.recolor, question.values.length > 10);
+  }
+
   function finish(kind, levelUp = false) {
     locked = true;
     hintLevel = Math.max(hintLevel, 2);
@@ -466,6 +524,7 @@
     renderChips();
     $("review").classList.remove("is-hidden");
     $("board").classList.add("is-answered");
+    splitIntoGroups();
     // とけたら「なぞが とけた！」ジングル（ふつうの正解音の かわり）。
     // レベルアップの キラキラは、ジングルが おわってから つなげる
     const length = playSolvedJingle();

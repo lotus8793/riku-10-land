@@ -407,3 +407,33 @@ test("the screen no longer fills in the answer after many mistakes", () => {
   assert(!/MAX_TRIES/.test(source));
   assert(!/こたえは これだよ/.test(source));
 });
+
+test("when solved, cells split into the units of the rule (one unit = cells that repeat together)", () => {
+  const random = seeded(53);
+  for (const type of M.TYPES) {
+    for (let n = 0; n < 20; n += 1) {
+      const q = M.createQuestion({ ...M.DEFAULTS, mode: "manual", types: [type.id] }, M.normalizeProgress({ level: 5 }), random);
+      const plan = M.groupsOf(q);
+      if (q.format === "rows") {
+        assert.equal(plan.rows.length, q.rows.length);
+        q.rows.forEach((row, r) => {
+          if (!row.ok) return assert.equal(plan.rows[r], null, "only rows that follow the rule split");
+          plan.rows[r].forEach((g, i) => assert.equal(row.values[i], row.unit[i % row.period]));
+          assert.equal(new Set(plan.rows[r]).size, Math.ceil(row.values.length / row.period));
+        });
+        continue;
+      }
+      if (!plan.groups) continue; // 1マスずつ じゅんに うごく（まとまりの ない かずの ならび）
+      assert.equal(plan.groups.length, q.values.length, type.id);
+      // まとまりは となりあった マスで できていて、ばんごうは まえから じゅんばん
+      plan.groups.forEach((g, i) => { if (i) assert(g >= plan.groups[i - 1], type.id); });
+      if (q.check.kind === "cycle") {
+        const p = q.check.period;
+        plan.groups.forEach((g, i) => assert.equal(q.values[i], q.values[g * p + (i % p)], type.id));
+        assert(plan.groups.every((g, i) => g === Math.floor(i / p)));
+      }
+    }
+  }
+  assert.equal(M.groupsOf(M.createQuestion({ ...M.DEFAULTS, mode: "manual", types: ["up1"] }, M.normalizeProgress())).groups, null);
+  assert.deepEqual(M.groupsOf({ format: "fill", values: ["2", "1", "3", "1"], check: { kind: "lines", lines: [{ indices: [0, 2] }, { indices: [1, 3] }] } }).groups, [0, 0, 1, 1]);
+});

@@ -724,6 +724,21 @@
     return { cells: [], positions: null, text: "さいしょから ひとつずつ ゆびで さして、こえに だして よんで みよう。□の まえまで よんだら、つぎは なにかな？" };
   }
 
+  // とけたときに「まとまりごとに わかれる」アニメーションで つかう、マスの まとまり。
+  //   groups[i] は i ばんめの マスが はいる まとまりの ばんごう（null は 1マスずつ じゅんに うごかす）。
+  //   recolor は、まとまりごとに いろを ぬりなおすか（ふたつの ならびが まざる問題は、ならびの いろを のこす）
+  //   ならびの えらぶ問題は、やくそくどおりの れつだけ わける
+  function groupsOf(question) {
+    if (question.format === "rows") {
+      return { rows: question.rows.map((row) => (row.ok ? row.values.map((_, i) => Math.floor(i / row.period)) : null)), recolor: true };
+    }
+    const check = question.check;
+    if (check.kind === "cycle") return { groups: question.values.map((_, i) => Math.floor(i / check.period)), recolor: true };
+    if (check.kind === "prefix") return { groups: question.groups || null, recolor: Boolean(question.groups) };
+    if (check.lines.length > 1) return { groups: question.values.map((_, i) => Math.floor(i / check.lines.length)), recolor: false };
+    return { groups: null, recolor: false };
+  }
+
   /* ---------- ふくしゅう（復習）用：問題を そのまま もういちど だせるように しまっておく ---------- */
   const BANK_KEY = "riku10v2-sequence-bank";
   const BANK_MAX = 150;
@@ -778,7 +793,7 @@
 
   const model = {
     TYPES, TYPE_IDS, GLYPH, ARROWS, SHAPES, DEFAULTS, LEVEL_UP_STREAK, MAX_LEVEL,
-    MARKS, THEMES, WORD, BANK_KEY, textOf, wordOf, dotCount, periodOf, followsRule, hintPlan, pointHint, keyOf, describe, bankRead, bankPut, bankGet,
+    MARKS, THEMES, WORD, BANK_KEY, textOf, wordOf, dotCount, periodOf, followsRule, hintPlan, pointHint, groupsOf, keyOf, describe, bankRead, bankPut, bankGet,
     normalize, validate, generate, available, solvable, createQuestion, grade, normalizeProgress, typeWeights, recordResult
   };
   if (typeof module !== "undefined" && module.exports) module.exports = model;
