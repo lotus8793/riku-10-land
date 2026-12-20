@@ -7,17 +7,12 @@
   // C5, E5, G5, C6, E6, G6, C7 — コンボ5ごとに1音ずつ豪華に
   const LADDER = [523.25, 659.25, 783.99, 1046.5, 1318.5, 1567.98, 2093];
 
-  // 「なぞが とけた！」ジングル（オリジナル。既存のゲーム音楽のメロディは なぞらない）。ファミコンふうの 矩形波。
-  // 1) ふしぎな でだし：調の はっきりしない 全音音階で ゆっくり くだる（ド ラ♯ ソ♯ ファ♯ ミ）。
-  //    音を 少し のこして かさね、2つの音を ほんの少し ずらして ゆらし、ビブラートと 短い こだまを かける。
-  // 2) そこから 16分音符くらいの はやさで レの長和音へ かけあがる（ファ♯ ラ レ）。
-  // 3) レ・ファ♯・ラ の和音で きっぱり きまって、さいごに 高い きらきら。約1.5秒。
-  const MYSTERY_STEP = 0.12;
-  const MYSTERY = [1046.5, 932.33, 830.61, 739.99, 659.25]; // C6 A#5 G#5 F#5 E5（全音音階）
-  const RISE_STEP = 0.065;
-  const RISE = [739.99, 880, 1174.66]; // F#5 A5 D6（レの長和音を のぼる）
-  const SOLVED_CHORD = [1174.66, 1479.98, 1760]; // D6 F#6 A6
-  const SOLVED_SPARKLE = [2349.32, 2959.96]; // D7 F#7
+  // 「なぞが とけた！」ジングル：ゼルダの伝説の なぞときの音（任天堂）。
+  // 家の中だけで使う 非公開アプリなので、オーナーの希望で そのまま使う（公開・配布するときは さしかえること）。
+  // ソ ファ♯ レ♯ ラ ソ♯ ミ ソ♯ ド を ファミコンふうの 矩形波で。さいごの ドを のばす
+  const SOLVED_STEP = 0.11;
+  const SOLVED_MELODY = [783.99, 739.99, 622.25, 440, 415.3, 659.25, 830.61, 1046.5]; // G5 F#5 D#5 A4 G#4 E5 G#5 C6
+  const SOLVED_LAST = 0.75;
 
   function tonePlan(kind, combo = 0) {
     const tier = Math.min(Math.floor(combo / 5), LADDER.length - 3);
@@ -38,25 +33,23 @@
                   : [330, 220];
   }
 
-  // ジングルの音符（start は秒、dur は鳴っている長さ、role は どの ぶぶんか）。
-  // layers は かさねる音の ずれ（セント）、vibrato は ゆれ、echo は こだま
+  // ジングルの音符（start は秒、dur は鳴っている長さ）。layers（ずらして かさねる）・vibrato（ゆれ）は note() の おまけ機能
   function solvedPlan() {
-    const notes = MYSTERY.map((freq, i) => ({
-      role: "mystery", freq, start: i * MYSTERY_STEP, dur: .34, type: "square", peak: .05,
-      layers: [-9, 9], vibrato: { rate: 5.5, depth: .012 }, echo: true
+    const last = SOLVED_MELODY.length - 1;
+    return SOLVED_MELODY.map((freq, i) => ({
+      role: i === last ? "last" : "melody",
+      freq,
+      start: i * SOLVED_STEP,
+      dur: i === last ? SOLVED_LAST : SOLVED_STEP * .95,
+      type: "square",
+      peak: i === last ? .06 : .055,
+      ...(i === last ? { vibrato: { rate: 6, depth: .006 } } : {})
     }));
-    const riseAt = MYSTERY.length * MYSTERY_STEP;
-    RISE.forEach((freq, i) => notes.push({ role: "rise", freq, start: riseAt + i * RISE_STEP, dur: .065, type: "square", peak: .07 }));
-    const chordAt = riseAt + RISE.length * RISE_STEP;
-    SOLVED_CHORD.forEach((freq) => notes.push({ role: "chord", freq, start: chordAt, dur: .7, type: "square", peak: .045 }));
-    SOLVED_SPARKLE.forEach((freq, i) => notes.push({ role: "sparkle", freq, start: chordAt + .08 + i * .07, dur: .4, type: "sine", peak: .045 }));
-    return notes;
   }
 
   function createSoundEngine(win) {
     let ctx = null;
     let bus = null;
-    let echo = null;
     let busyUntil = 0; // ジングルが鳴っている あいだは、ほかの正解音を かさねない
 
     function context() {
@@ -77,17 +70,6 @@
         bus = ctx.createGain();
         bus.gain.value = 1;
         bus.connect(comp);
-        // 短い こだま（ふしぎな でだし だけに かける）
-        echo = ctx.createDelay(1);
-        echo.delayTime.value = .13;
-        const feedback = ctx.createGain();
-        feedback.gain.value = .38;
-        const wet = ctx.createGain();
-        wet.gain.value = .45;
-        echo.connect(feedback);
-        feedback.connect(echo);
-        echo.connect(wet);
-        wet.connect(bus);
       }
       if (ctx.state === "suspended" || ctx.state === "interrupted") {
         const resumed = ctx.resume?.();
@@ -96,10 +78,9 @@
       return ctx;
     }
 
-    function note(audio, { freq, start, dur, type, peak, layers = [0], vibrato = null, echo: withEcho = false }) {
+    function note(audio, { freq, start, dur, type, peak, layers = [0], vibrato = null }) {
       const gain = audio.createGain();
       gain.connect(bus);
-      if (withEcho && echo) gain.connect(echo);
       gain.gain.setValueAtTime(0.0001, start);
       gain.gain.exponentialRampToValueAtTime(peak, start + Math.min(.02, dur / 4));
       gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
